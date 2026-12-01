@@ -103,6 +103,7 @@
 
     <div id="tab5" class="tab-content" style="display: none;">
         <form action="{{ url_for('commands.power_mode_command')}}" method="POST">
+            <input type="hidden" name="csrf_token" value="{{ command_csrf_token() }}">
             <p>
                 <label for="satellite">Satellite: </label>
                 <input type="text" id="satellite" name="satellite" required>
@@ -117,6 +118,7 @@
 
     <div id="tab6" class="tab-content" style="display: none;">
         <form action="{{ url_for('commands.resume_normal_command')}}" method="POST">
+            <input type="hidden" name="csrf_token" value="{{ command_csrf_token() }}">
             <p>
                 <label for="satellite">Satellite: </label>
                 <input type="text" id="satellite" name="satellite" required>
@@ -127,6 +129,7 @@
 
     <div id="tab7" class="tab-content" style="display: none;">
         <form action="{{ url_for('commands.safe_mode_command')}}" method="POST">
+            <input type="hidden" name="csrf_token" value="{{ command_csrf_token() }}">
             <p>
                 <label for="satellite">Satellite: </label>
                 <input type="text" id="satellite" name="satellite" required>
@@ -157,6 +160,7 @@
 
     <div id="tab9" class="tab-content" style="display: none;">
         <form action="{{ url_for('commands.adjust_orbit_command')}}" method="POST">
+            <input type="hidden" name="csrf_token" value="{{ command_csrf_token() }}">
             <p>
                 <label for="satellite">Satellite: </label>
                 <input type="text" id="satellite" name="satellite" required>
@@ -171,13 +175,14 @@
 
     <div id="tab10" class="tab-content" style="display: none;">
         <form action="{{ url_for('commands.firmware_update_command')}}" method="POST">
+            <input type="hidden" name="csrf_token" value="{{ command_csrf_token() }}">
             <p>
                 <label for="satellite">Satellite: </label>
                 <input type="text" id="satellite" name="satellite" required>
             </p>
             <p>
                 <label for="version">New Version: </label>
-                <input type="text" id="version" name="version" required>
+                <input type="text" id="version" name="version" maxlength="20" required>
             </p>
             <button type="submit">Update Version</button>
         </form>
@@ -185,6 +190,7 @@
 
     <div id="tab11" class="tab-content" style="display: none;">
         <form action="{{ url_for('commands.deorbit_satellite_command')}}" method="POST">
+            <input type="hidden" name="csrf_token" value="{{ command_csrf_token() }}">
             <p>
                 <label for="satellite">Satellite: </label>
                 <input type="text" id="satellite" name="satellite" required>

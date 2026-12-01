@@ -61,6 +61,34 @@ def get_command_access(command_type, role):
 
     return "denied"
 
+
+def submit_command(satellite, command_type, parameter=None):
+    access = get_command_access(command_type, current_user.permissions)
+    if access == "denied":
+        abort(403)
+
+    policy = COMMAND_POLICY[COMMANDS[command_type]["risk"]]
+    needs_review = access == "request"
+
+    item = CommandRequest(
+        satellite_id=satellite.id,
+        requested_by_id=current_user.id,
+        command_type=command_type,
+        parameter=parameter,
+        status="pending" if needs_review else "authorized",
+        required_role=policy["required_role"] if needs_review else "none",
+    )
+    db.session.add(item)
+    db.session.commit()
+
+    if needs_review:
+        flash(f"Request #{item.id} submitted for review.", "success")
+    else:
+        flash(f"Command #{item.id} authorized. No approval required.", "success")
+
+    return redirect(url_for("commands.command_requests"))
+
+
 """
 Command request system
 """
@@ -194,6 +222,8 @@ def ping_command():
 @commands_bp.route("/power_mode_command", methods=["POST"])
 @login_required
 def power_mode_command():
+    require_command_csrf()
+
     allowed_roles = {"junior", "midlevel", "senior", "admin"}
     if current_user.permissions not in allowed_roles:
         abort(403)
@@ -208,9 +238,7 @@ def power_mode_command():
     if mode not in power_modes:
         abort(400)
 
-    execute_command(satellite, "power_mode", power_modes[mode], user_id=current_user.id)
-
-    return getAuthorizedRoute()
+    return submit_command(satellite, "power_mode", power_modes[mode])
 
 @commands_bp.route("/resume_normal_command", methods=["POST"])
 @login_required
@@ -218,6 +246,8 @@ def resume_normal_command():
     allowed_roles = {"junior", "midlevel", "senior", "admin"}
     if current_user.permissions not in allowed_roles:
         abort(403)
+
+    require_command_csrf()
 
     sat_name = request.form.get("satellite", "").strip()
     satellite = Satellite.query.filter_by(name=sat_name).first()
@@ -230,17 +260,14 @@ def resume_normal_command():
 @commands_bp.route("/safe_mode_command", methods=["POST"])
 @login_required
 def safe_mode_command():
-    allowed_roles = {"junior", "midlevel", "senior", "admin"}
-    if current_user.permissions not in allowed_roles:
-        abort(403)
+    require_command_csrf()
 
     sat_name = request.form.get("satellite", "").strip()
     satellite = Satellite.query.filter_by(name=sat_name).first()
     if satellite is None:
         abort(404)
 
-    execute_command(satellite, "safe_mode", user_id=current_user.id)
-    return getAuthorizedRoute()
+    return submit_command(satellite, "safe_mode")
 
 @commands_bp.app_template_global()
 def command_csrf_token():
@@ -277,53 +304,52 @@ def aim_satellite_command():
     if not (0 <= angle <= 360):
         abort(400, description="Angle must be between 0 and 360 degrees.")
 
-    needs_review = access == "request"
-    policy = COMMAND_POLICY[COMMANDS[command_type]["risk"]]
+    return submit_command(satellite, command_type, str(angle))
 
-    item = CommandRequest(
-        satellite_id=satellite.id,
-        requested_by_id=current_user.id,
-        command_type=command_type,
-        parameter=str(angle),
-        status="pending" if needs_review else "authorized",
-        required_role=policy["required_role"] if needs_review else "none",
-    )
-    db.session.add(item)
-    db.session.commit()
 
-    if needs_review:
-        flash(f"Request #{item.id} submitted for review.", "success")
-    else:
-        flash(f"Request #{item.id} authorized. No approval required.", "success")
-
-    return redirect(url_for("commands.command_requests"))
-    
-
-@commands_bp.route("/adjust_orbit_command", methods=["GET", "POST"])
+@commands_bp.route("/adjust_orbit_command", methods=["POST"])
+@login_required
 def adjust_orbit_command():
-    if request.method == "POST":
-        sat_name = request.form.get("satellite", "").strip()
-        satellite = Satellite.query.filter_by(name=sat_name).first()
-        km = request.form.get("km_change", "").strip()
-    execute_command(satellite, "orbit_adjust", km)
-    return getAuthorizedRoute()
+    require_command_csrf()
 
-@commands_bp.route("/firmware_update_command", methods=["GET", "POST"])
+    sat_name = request.form.get("satellite", "").strip()
+    satellite = Satellite.query.filter_by(name=sat_name).first_or_404()
+
+    try:
+        km = float(request.form.get("km_change", ""))
+    except ValueError:
+        abort(400, description="Orbit change must be a number.")
+
+    if not -30 <= km <= 30:
+        abort(400, description="Orbit change must be between -30 and 30 km.")
+
+    return submit_command(satellite, "orbit_adjust", str(km))
+
+
+@commands_bp.route("/firmware_update_command", methods=["POST"])
+@login_required
 def firmware_update_command():
-    if request.method == "POST":
-        sat_name = request.form.get("satellite", "").strip()
-        satellite = Satellite.query.filter_by(name=sat_name).first()
-        version = request.form.get("version", "").strip()
-    execute_command(satellite, "firmware_update", version)
-    return getAuthorizedRoute()
+    require_command_csrf()
 
-@commands_bp.route("/deorbit_satellite_command", methods=["GET", "POST"])
+    sat_name = request.form.get("satellite", "").strip()
+    satellite = Satellite.query.filter_by(name=sat_name).first_or_404()
+    version = request.form.get("version", "").strip()
+    if not version or len(version) > 20:
+        abort(400, description="Firmware version must be 1 to 20 characters.")
+
+    return submit_command(satellite, "firmware_update", version)
+
+
+@commands_bp.route("/deorbit_satellite_command", methods=["POST"])
+@login_required
 def deorbit_satellite_command():
-    if request.method == "POST":
-        sat_name = request.form.get("satellite", "").strip()
-        satellite = Satellite.query.filter_by(name=sat_name).first()
-    execute_command(satellite, "deorbit")
-    return getAuthorizedRoute()
+    require_command_csrf()
+
+    sat_name = request.form.get("satellite", "").strip()
+    satellite = Satellite.query.filter_by(name=sat_name).first_or_404()
+
+    return submit_command(satellite, "deorbit")
+
 
 @commands_bp.route("/display_subscribers_command", methods=["GET"])
 def display_subscribers_command():

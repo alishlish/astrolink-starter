@@ -62,10 +62,8 @@ def admin():
     if current_user.permissions != "admin":
         abort(403)
 
-    satellites = Satellite.query.all()
-    
-    
-    return render_template("admin.html")
+    satellites = Satellite.query.order_by(Satellite.name).all()
+    return render_template("admin.html", satellites=satellites)
 
 
 # commands

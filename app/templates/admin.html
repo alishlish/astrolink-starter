@@ -64,6 +64,7 @@
         <button class="tab-btn active" onclick="openTab(event, 'tab8')">Add User</button>
         <button class="tab-btn active" onclick="openTab(event, 'tab9')">Remove User</button>
         <button class="tab-btn active" onclick="openTab(event, 'tab10')">Assign User Permissions</button>
+        <button class="tab-btn" onclick="openTab(event, 'tab11')">Deorbit Satellite</button>
     </div>
 </div>
 
@@ -155,6 +156,21 @@
                 </select>
             </p>
             <button type="submit">Assign User Permission Level</button>
+        </form>
+    </div>
+    <div id="tab11" class="tab-content" style="display: none;">
+        <form action="{{ url_for('commands.deorbit_satellite_command') }}" method="POST">
+            <input type="hidden" name="csrf_token" value="{{ command_csrf_token() }}">
+            <p>
+                <label for="deorbit_satellite_command_satellite">Satellite: </label>
+                <select id="deorbit_satellite_command_satellite" name="satellite" required>
+                    <option value="" selected disabled>Select a satellite</option>
+                    {% for satellite in satellites %}
+                    <option value="{{ satellite.name }}">{{ satellite.name }}</option>
+                    {% endfor %}
+                </select>
+            </p>
+            <button type="submit">Submit for review</button>
         </form>
     </div>
 </div>

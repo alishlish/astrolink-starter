@@ -55,6 +55,8 @@
         <button class="tab-btn active" onclick="sendGet(event, 'display_ground_stations_command', 'tab2')">Display Ground Stations</button>
         <button class="tab-btn active" onclick="openTab(event, 'tab3')">Ping Satellites</button>
         <button class="tab-btn" onclick="openTab(event, 'tab4')">Adjust Antenna Angle</button>
+        <button class="tab-btn" onclick="openTab(event, 'tab5')">Change Power Mode</button>
+        <button class="tab-btn" onclick="openTab(event, 'tab6')">Enter Safe Mode</button>
     </div>
 </div>
 
@@ -98,5 +100,43 @@
         </form>
     </div>
 
+    <div id="tab5" class="tab-content" style="display: none;">
+        <form action="{{ url_for('commands.power_mode_command') }}" method="POST">
+            <input type="hidden" name="csrf_token" value="{{ command_csrf_token() }}">
+            <p>
+                <label for="power_satellite">Satellite: </label>
+                <select id="power_satellite" name="satellite" required>
+                    <option value="" selected disabled>Select a satellite</option>
+                    {% for satellite in satellites %}
+                    <option value="{{ satellite.name }}">{{ satellite.name }}</option>
+                    {% endfor %}
+                </select>
+            </p>
+            <p>
+                <label for="mode">Power Mode: </label>
+                <select id="mode" name="mode">
+                    <option value="0">Low power</option>
+                    <option value="1">Normal</option>
+                </select>
+            </p>
+            <button type="submit">Submit for review</button>
+        </form>
+    </div>
+
+    <div id="tab6" class="tab-content" style="display: none;">
+        <form action="{{ url_for('commands.safe_mode_command') }}" method="POST">
+            <input type="hidden" name="csrf_token" value="{{ command_csrf_token() }}">
+            <p>
+                <label for="safe_mode_command_satellite">Satellite: </label>
+                <select id="safe_mode_command_satellite" name="satellite" required>
+                    <option value="" selected disabled>Select a satellite</option>
+                    {% for satellite in satellites %}
+                    <option value="{{ satellite.name }}">{{ satellite.name }}</option>
+                    {% endfor %}
+                </select>
+            </p>
+            <button type="submit">Submit for review</button>
+        </form>
+    </div>
 </div>
 {% endblock %}

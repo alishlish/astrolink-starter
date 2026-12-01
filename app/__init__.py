@@ -43,13 +43,19 @@ def create_app():
             return None
         if session.get("session_version") != user.session_version:
             session.clear()
+            record_audit_event(
+                event_type="logout",
+                outcome="success",
+                actor_user_id=user.id,
+                reason_code="session_expired",
+            )
             flash("Your session has expired. Please log in again.", "danger")
             return None
         
         return user
 
     # Auth routes (login, register, logout) — provided for you
-    from app.auth import auth_bp
+    from app.auth import auth_bp, record_audit_event
     app.register_blueprint(auth_bp)
 
     # Your routes go here — register new blueprints below
@@ -70,9 +76,16 @@ def create_app():
 
         now = int(time())
         last_activity = session.get("last_activity", now)
-        if now - last_activity >= 15 * 60:
+        if now - last_activity >= 60 * 60:
+            user_id = current_user.id
             logout_user()
             session.clear()
+            record_audit_event(
+                event_type="logout",
+                outcome="success",
+                actor_user_id=user_id,
+                reason_code="session_expired",
+            )
             flash("You were logged out due to inactivity.", "info")
             return redirect(url_for("auth.login"))
 

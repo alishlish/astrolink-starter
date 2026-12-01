@@ -43,8 +43,8 @@ def change_password():
         flash("New passwords do not match.", "danger")
         return redirect(url_for("auth.account"))
 
-    if len(new_password) < 12 or len(new_password.encode("utf-8")) > 72:
-        flash("Use at least 12 characters and no more than 72 UTF-8 bytes.", "danger")
+    if len(new_password) < 8 or len(new_password.encode("utf-8")) > 72:
+        flash("Use at least 8 characters and no more than 72 UTF-8 bytes.", "danger")
         return redirect(url_for("auth.account"))
 
     current_user.set_password(new_password)

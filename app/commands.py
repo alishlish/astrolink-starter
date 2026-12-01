@@ -360,10 +360,15 @@ def display_LegacyAccessLog_command():
     return access_log
 
 @commands_bp.route("/display_AuditEvents_command", methods=["GET"])
+@login_required
 def display_AuditEvents_command():
+    if current_user.permissions != "admin":
+        abort(403)
+
     events = []
     for a in AuditEvent.query.order_by(AuditEvent.timestamp.desc()):
-        events.append(f"  {fmt(a.timestamp)}  {a.event_type:<14} {a.outcome:<14}")
+        reason = (a.reason_code or "").replace("_", " ").title()
+        events.append(f"  {fmt(a.timestamp)}  {a.event_type:<14} {a.outcome:<14} {reason}".rstrip())
     return events
 
 @commands_bp.route("/add_user_command", methods=["GET", "POST"])

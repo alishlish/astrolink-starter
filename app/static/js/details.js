@@ -4,6 +4,15 @@ for (const button of document.querySelectorAll('[data-dialog]')) {
     });
 }
 
+for (const row of document.querySelectorAll('[data-dialog-row]')) {
+    const button = row.querySelector('[data-dialog]');
+    row.addEventListener('click', event => {
+        if (button.contains(event.target) || window.getSelection()?.toString()) return;
+        button.focus();
+        button.click();
+    });
+}
+
 for (const form of document.querySelectorAll('[data-ping]')) {
     const result = form.closest('dialog').querySelector('.ping-result');
     const button = form.querySelector('button[type="submit"]');

@@ -3,6 +3,7 @@
 {% block page_styles %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/overview.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/operations.css') }}">
+<script src="{{ url_for('static', filename='js/details.js') }}" defer></script>
 {% endblock %}
 
 {% macro timestamp(value) -%}
@@ -44,11 +45,12 @@
                                 'audit': ['Time (UTC)', 'Event', 'Outcome', 'Reason']
                             } %}
                             {% for column in columns[category] %}<th scope="col">{{ column }}</th>{% endfor %}
+                            <th scope="col">Details</th>
                         </tr>
                     </thead>
                     <tbody>
                         {% for item in records %}
-                        <tr>
+                        <tr data-dialog-row>
                             {% if category == 'subscribers' %}
                             <td>{{ item.full_name }}</td>
                             <td>{{ item.email }}</td>
@@ -65,11 +67,42 @@
                             <td>{{ outcome(item.outcome | replace('_', ' ') | capitalize) }}</td>
                             <td>{{ item.reason_code | replace('_', ' ') | capitalize if item.reason_code else '—' }}</td>
                             {% endif %}
+                            <td><button type="button" class="log-details-button" data-dialog="log-record-{{ item.id }}"
+                                        aria-haspopup="dialog" aria-label="View details for record {{ item.id }}">View</button></td>
                         </tr>
                         {% endfor %}
                     </tbody>
                 </table>
             </div>
+            {% for item in records %}
+            <dialog class="detail-dialog" id="log-record-{{ item.id }}" aria-labelledby="log-title-{{ item.id }}">
+                <h2 id="log-title-{{ item.id }}">{{ item.full_name if category == 'subscribers' else 'Legacy sign-in' if category == 'legacy' else 'Audit event' }}</h2>
+                <dl class="detail-lines">
+                    <dt>Record ID</dt><dd>{{ item.id }}</dd>
+                    {% if category == 'subscribers' %}
+                    <dt>Email</dt><dd>{{ item.email }}</dd>
+                    <dt>Phone</dt><dd>{{ item.phone or '—' }}</dd>
+                    <dt>Address</dt><dd>{{ item.home_address or '—' }}</dd>
+                    <dt>Plan</dt><dd>{{ item.plan | capitalize if item.plan else '—' }}</dd>
+                    <dt>Satellite</dt><dd>{{ item.satellite.name if item.satellite else '—' }}</dd>
+                    {% else %}
+                    <dt>Time (UTC)</dt><dd>{{ item.timestamp.strftime('%Y-%m-%d %H:%M:%S') if item.timestamp else '—' }}</dd>
+                    <dt>IP address</dt><dd>{{ item.ip_address or '—' }}</dd>
+                    {% if category == 'legacy' %}
+                    <dt>Username</dt><dd>{{ item.username or '—' }}</dd>
+                    <dt>Outcome</dt><dd>{{ outcome('Success' if item.success else 'Failed') }}</dd>
+                    {% else %}
+                    <dt>Event</dt><dd>{{ item.event_type | replace('_', ' ') | capitalize }}</dd>
+                    <dt>Outcome</dt><dd>{{ outcome(item.outcome | replace('_', ' ') | capitalize) }}</dd>
+                    <dt>Reason</dt><dd>{{ item.reason_code | replace('_', ' ') | capitalize if item.reason_code else '—' }}</dd>
+                    <dt>Actor user ID</dt><dd>{{ item.actor_user_id or '—' }}</dd>
+                    <dt>Target user ID</dt><dd>{{ item.target_user_id or '—' }}</dd>
+                    {% endif %}
+                    {% endif %}
+                </dl>
+                <form method="dialog" class="dialog-actions"><button class="btn dialog-close" autofocus>Close</button></form>
+            </dialog>
+            {% endfor %}
             {% else %}
             <p>No records to display.</p>
             {% endif %}

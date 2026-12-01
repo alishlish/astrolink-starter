@@ -126,3 +126,15 @@
 .log-table tbody tr:nth-child(even) { background: #131f30; }
 .log-table tbody tr:hover { background: #1a2a40; }
 .log-table td:first-child { font-weight: 600; white-space: nowrap; }
+.log-table tr[data-dialog-row] { cursor: pointer; }
+.log-table tr:focus-within { background: #1a2a40; }
+.log-details-button {
+    padding: 4px 8px;
+    border: 1px solid #37516a;
+    border-radius: 6px;
+    background: transparent;
+    color: #9ee8f5;
+    font: inherit;
+    cursor: pointer;
+}
+.log-details-button:hover { background: #25354a; }

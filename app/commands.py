@@ -1,4 +1,4 @@
-from flask import Blueprint, abort, render_template, redirect, url_for, flash, request
+from flask import Blueprint, abort, render_template, redirect, url_for, flash, request, jsonify
 from flask_login import login_user, logout_user, login_required, current_user
 
 from app.models import (
@@ -95,9 +95,6 @@ Command request system
 @login_required
 def command_requests():
     role = current_user.permissions
-    if role not in ALL_OPERATOR_ROLES:
-        abort(403)
-
     mine = (
         CommandRequest.query
         .filter_by(requested_by_id=current_user.id)
@@ -124,7 +121,7 @@ def command_requests():
     )
 
     return render_template(
-        "command_requests.html", mine=mine, executed=executed, inbox=inbox
+        "command_requests.html", mine=mine, executed=executed, inbox=inbox, commands=COMMANDS
     )
 
 @commands_bp.route("/command_requests/<int:request_id>/approve", methods=["POST"])
@@ -206,8 +203,8 @@ def display_telemetry_command():
 @commands_bp.route("/ping_command", methods=["POST"])
 @login_required
 def ping_command():
-    allowed_roles = {"junior", "midlevel", "senior", "admin"}
-    if current_user.permissions not in allowed_roles:
+    require_command_csrf()
+    if current_user.permissions not in ALL_OPERATOR_ROLES:
         abort(403)
 
     sat_name = request.form.get("satellite", "").strip()
@@ -215,7 +212,21 @@ def ping_command():
     if satellite is None:
         abort(404)
 
-    execute_command(satellite, "ping", user_id=current_user.id)
+    try:
+        result = execute_command(satellite, "ping", user_id=current_user.id)
+    except ValueError as error:
+        message = f"Ping failed: {error}"
+        success = False
+    else:
+        message = f"Ping successful: {result}"
+        success = True
+
+    if request.accept_mimetypes.best == "application/json":
+        return jsonify(success=success, message=message), 200 if success else 409
+
+    flash(message, "success" if success else "danger")
+    if current_user.permissions == "junior":
+        return redirect(url_for("auth.home"))
     return getAuthorizedRoute()
 
 @commands_bp.route("/power_mode_command", methods=["POST"])

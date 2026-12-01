@@ -14,7 +14,7 @@ from time import time
 from flask import Blueprint, render_template, redirect, url_for, flash, request, session, abort
 from flask_login import login_user, logout_user, login_required, current_user
 from app.csrf import require_command_csrf
-from app.models import AuditEvent, User, db, Satellite
+from app.models import AuditEvent, User, db, Satellite, GroundStation
 
 
 auth_bp = Blueprint("auth", __name__)
@@ -64,7 +64,7 @@ def change_password():
 @auth_bp.route("/")
 def index():
     if current_user.is_authenticated:
-        return getAuthorizedRoute()
+        return redirect(url_for("auth.home"))
     return redirect(url_for("auth.login"))
 
 # home routes
@@ -72,8 +72,11 @@ def index():
 @auth_bp.route("/home")
 @login_required
 def home():
-    """Placeholder page after login. Point this at your own tool's main page."""
-    return render_template("home.html")
+    return render_template(
+        "home.html",
+        satellites=Satellite.query.order_by(Satellite.name).all(),
+        stations=GroundStation.query.order_by(GroundStation.name).all(),
+    )
 
 
 @auth_bp.route("/visitor")
@@ -134,7 +137,7 @@ def getAuthorizedRoute():
 @auth_bp.route("/login", methods=["GET", "POST"])
 def login():
     if current_user.is_authenticated:
-        return getAuthorizedRoute()
+        return redirect(url_for("auth.home"))
 
     if request.method == "POST":
         username = request.form.get("username", "").strip()
@@ -159,7 +162,7 @@ def login():
                 actor_user_id=user.id
             )
             flash(f"Logged in as {user.display_name or user.username}.", "success")
-            return getAuthorizedRoute()
+            return redirect(url_for("auth.home"))
 
 
         record_audit_event(

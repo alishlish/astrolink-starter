@@ -1,142 +1,122 @@
 {% extends "base.html" %}
-{% block title_extra %} — Home{% endblock %}
+{% block title_extra %} — Junior operations{% endblock %}
+{% block page_styles %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/overview.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/junior.css') }}">
+<script src="{{ url_for('static', filename='js/junior.js') }}" defer></script>
+{% endblock %}
+
+{% set operations = [
+    ('antenna', 'Adjust antenna angle', 'Set a new antenna bearing for a satellite.', 'aim_satellite_command'),
+    ('power', 'Change power mode', 'Switch a satellite between normal and low power.', 'power_mode_command'),
+    ('safe', 'Enter safe mode', 'Keep only essential satellite systems running.', 'safe_mode_command')
+] %}
 
 {% block content %}
+<div class="junior-operations">
+    <header class="fleet-header">
+        <div>
+            <p class="operation-role">Junior operator</p>
+            <h1>Satellite operations</h1>
+            <p>Choose an operation to prepare a request for review.</p>
+        </div>
+    </header>
 
-<script>
-    function openTab(evt, tabId) {
-        document.querySelectorAll('.tab-content').forEach(el => el.style.display = 'none');
-        document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
-
-        document.getElementById(tabId).style.display = 'block';
-        evt.currentTarget.classList.add('active');
-    }
-</script>
-
-<script>
-    function sendGet(evt, url, tabId) {
-        fetch(url)
-        .then(response => response.json())
-        .then(data => {
-            console.log("RETURNED DATA: ", data)
-            document.querySelectorAll('.tab-content').forEach(el => el.style.display = 'none');
-            document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
-
-            document.getElementById(tabId).style.display = 'block';
-
-            let tabIdData = tabId + "_data";
-            document.getElementById(tabIdData).replaceChildren(); 
-
-            for (let d of data) {
-                let newItem = document.createElement('li');
-                newItem.textContent = d;
-                document.getElementById(tabIdData).append(newItem); 
-            }
-        })
-        .catch(error => console.error("ERROR: ", error))
-    };
-</script>
-
-<div class="page-header">
-    <h4>JUNIOR</h4>
-    <p>Abilities include:</p>
-    <ul>
-        <li>List of satellites and their info</li>
-        <li>List of ground stations</li>
-        <li>Ability to PING satellites</li>
-        <li>Request antenna angle adjustments</li>
-    </ul>
-</div>
-
-<div class="abilities-box">
-    <h4>Commands:</h4>
-    <div class="tab-buttons">
-        <button class="tab-btn active" onclick="sendGet(event, 'display_satellites_command', 'tab1')">Display Satellites</button>
-        <button class="tab-btn active" onclick="sendGet(event, 'display_ground_stations_command', 'tab2')">Display Ground Stations</button>
-        <button class="tab-btn active" onclick="openTab(event, 'tab3')">Ping Satellites</button>
-        <button class="tab-btn" onclick="openTab(event, 'tab4')">Adjust Antenna Angle</button>
-        <button class="tab-btn" onclick="openTab(event, 'tab5')">Change Power Mode</button>
-        <button class="tab-btn" onclick="openTab(event, 'tab6')">Enter Safe Mode</button>
+    {% if satellites %}
+    <div class="operations-layout">
+        <fieldset class="operation-options">
+            <legend>Available operations</legend>
+            {% for key, title, description, endpoint in operations %}
+            <label class="operation-option">
+                <input type="radio" name="operation" value="{{ key }}" {% if loop.first %}checked{% endif %}>
+                {{ title }}
+            </label>
+            {% endfor %}
+        </fieldset>
+        <section class="fleet-card operation-preview">
+            {% for key, title, description, endpoint in operations %}
+            <div data-preview="{{ key }}" {% if not loop.first %}hidden{% endif %}>
+                <h2>{{ title }}</h2>
+                <p>{{ description }}</p>
+                {% if key == 'safe' %}<p>Safe mode takes customer connections offline.</p>{% endif %}
+            </div>
+            {% endfor %}
+            <div class="operation-actions">
+                <button type="button" class="btn btn-primary" id="review-operation" aria-haspopup="dialog">Request change</button>
+            </div>
+        </section>
     </div>
-</div>
+    {% else %}
+    <p class="fleet-card">There are no satellites available for requests.</p>
+    {% endif %}
 
-<div class="command_tabs">
-
-    <div id="tab1" class="tab-content" style="display: none;">
-        <ul id="tab1_data"></ul>
-    </div>
-
-    <div id="tab2" class="tab-content" style="display: none;">
-        <ul id="tab2_data"></ul>
-    </div>
-
-    <div id="tab3" class="tab-content" style="display: block;">
-        <form action="{{ url_for('commands.ping_command')}}" method="POST">
-            <p>
-                <label for="satellite">Satellite: </label>
-                <input type="text" id="satellite" name="satellite" required>
-            </p>
-            <button type="submit">Send the ping</button>
-        </form>
-    </div>
-
-    <div id="tab4" class="tab-content" style="display: none;">
-        <form action="{{ url_for('commands.aim_satellite_command') }}" method="POST">
+    {% for key, title, description, endpoint in operations %}
+    <dialog class="detail-dialog operation-dialog" id="operation-{{ key }}" aria-labelledby="operation-{{ key }}-title">
+        <h2 id="operation-{{ key }}-title">{{ title }}</h2>
+        <p>{{ description }}</p>
+        <form action="{{ url_for('commands.' ~ endpoint) }}" method="post">
             <input type="hidden" name="csrf_token" value="{{ command_csrf_token() }}">
-            <p>
-                <label for="aim_satellite">Satellite: </label>
-                <select id="aim_satellite" name="satellite" required>
+            <div class="form-group">
+                <label for="{{ key }}-satellite">Satellite</label>
+                <select id="{{ key }}-satellite" name="satellite" required autofocus>
                     <option value="" selected disabled>Select a satellite</option>
                     {% for satellite in satellites %}
-                    <option value="{{ satellite.name }}">{{ satellite.name }}</option>
+                    <option value="{{ satellite.name }}"
+                        data-status="{{ (satellite.status or 'Unknown') | replace('_', ' ') | capitalize }}"
+                        data-bearing="{{ (satellite.antenna_bearing_deg ~ '°') if satellite.antenna_bearing_deg is not none else 'Unknown' }}"
+                        data-altitude="{{ satellite.orbit_altitude_km ~ ' km' if satellite.orbit_altitude_km is not none else 'Unknown' }}"
+                        data-coverage="{{ satellite.coverage_region or 'Unknown' }}"
+                        data-fuel="{{ satellite.fuel_remaining_pct ~ '%' if satellite.fuel_remaining_pct is not none else 'Unknown' }}"
+                        data-firmware="{{ satellite.firmware_version or 'Unknown' }}"
+                        data-power="{{ (satellite.power_mode or 'Unknown') | replace('_', ' ') | capitalize }}">
+                        {{ satellite.name }}
+                    </option>
                     {% endfor %}
                 </select>
-            </p>
-            <p>
-                <label for="aim_angle">Angle (in degrees): </label>
-                <input type="number" min="0" max="360" step="1" id="aim_angle" name="aim_angle" required>
-            </p>
-            <button type="submit">Submit for review</button>
-        </form>
-    </div>
+            </div>
 
-    <div id="tab5" class="tab-content" style="display: none;">
-        <form action="{{ url_for('commands.power_mode_command') }}" method="POST">
-            <input type="hidden" name="csrf_token" value="{{ command_csrf_token() }}">
-            <p>
-                <label for="power_satellite">Satellite: </label>
-                <select id="power_satellite" name="satellite" required>
-                    <option value="" selected disabled>Select a satellite</option>
-                    {% for satellite in satellites %}
-                    <option value="{{ satellite.name }}">{{ satellite.name }}</option>
-                    {% endfor %}
-                </select>
-            </p>
-            <p>
-                <label for="mode">Power Mode: </label>
-                <select id="mode" name="mode">
-                    <option value="0">Low power</option>
-                    <option value="1">Normal</option>
-                </select>
-            </p>
-            <button type="submit">Submit for review</button>
-        </form>
-    </div>
+            <div class="operation-comparison">
+                <section class="operation-state" aria-live="polite">
+                    <h3>Current state</h3>
+                    <p data-state-placeholder>Select a satellite to see its current state.</p>
+                    <dl hidden>
+                        {% for label, field in [('Status', 'status'), ('Power mode', 'power'), ('Antenna bearing', 'bearing'), ('Orbit altitude', 'altitude'), ('Coverage', 'coverage'), ('Fuel remaining', 'fuel'), ('Firmware', 'firmware')] %}
+                        <dt>{{ label }}</dt>
+                        <dd data-current="{{ field }}"></dd>
+                        {% endfor %}
+                    </dl>
+                </section>
+                <section class="operation-state">
+                    <h3>Requested change</h3>
+                    {% if key == 'antenna' %}
+                    <div class="form-group">
+                        <label for="aim-angle">New antenna bearing (°)</label>
+                        <input id="aim-angle" name="aim_angle" type="number" min="0" max="360" step="1" required disabled
+                               aria-describedby="bearing-help">
+                        <p id="bearing-help">Enter an angle from 0 to 360 degrees.</p>
+                        <p id="bearing-error" class="bearing-error" role="alert" hidden></p>
+                    </div>
+                    {% elif key == 'power' %}
+                    <div class="form-group">
+                        <label for="new-power-mode">Requested power mode</label>
+                        <select id="new-power-mode" name="mode" required disabled>
+                            <option value="" selected disabled>Select a power mode</option>
+                            <option value="0">Low power</option>
+                            <option value="1">Normal</option>
+                        </select>
+                    </div>
+                    {% else %}
+                    <p class="operation-warning">Safe mode takes customer connections offline.</p>
+                    {% endif %}
+                </section>
+            </div>
 
-    <div id="tab6" class="tab-content" style="display: none;">
-        <form action="{{ url_for('commands.safe_mode_command') }}" method="POST">
-            <input type="hidden" name="csrf_token" value="{{ command_csrf_token() }}">
-            <p>
-                <label for="safe_mode_command_satellite">Satellite: </label>
-                <select id="safe_mode_command_satellite" name="satellite" required>
-                    <option value="" selected disabled>Select a satellite</option>
-                    {% for satellite in satellites %}
-                    <option value="{{ satellite.name }}">{{ satellite.name }}</option>
-                    {% endfor %}
-                </select>
-            </p>
-            <button type="submit">Submit for review</button>
+            <div class="operation-actions">
+                <button type="submit" class="btn btn-primary" disabled>Submit for review</button>
+                <button type="button" class="btn dialog-close operation-cancel">Close</button>
+            </div>
         </form>
-    </div>
+    </dialog>
+    {% endfor %}
 </div>
 {% endblock %}

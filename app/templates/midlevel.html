@@ -87,6 +87,7 @@
 
     <div id="tab4" class="tab-content" style="display: block;">
         <form action="{{ url_for('commands.ping_command')}}" method="POST">
+            <input type="hidden" name="csrf_token" value="{{ command_csrf_token() }}">
             <p>
                 <label for="satellite">Satellite: </label>
                 <input type="text" id="satellite" name="satellite" required>

@@ -67,6 +67,8 @@
         <button class="tab-btn" onclick="openTab(event, 'tab6')">Resume Normal Operation</button>
         <button class="tab-btn" onclick="openTab(event, 'tab7')">Enter Safe Mode</button>
         <button class="tab-btn" onclick="openTab(event, 'tab8')">Aim Satellite's Antenna</button>
+        <button class="tab-btn" onclick="openTab(event, 'tab9')">Adjust Orbit</button>
+        <button class="tab-btn" onclick="openTab(event, 'tab10')">Update Firmware</button>
     </div>
 </div>
 
@@ -95,6 +97,7 @@
 
     <div id="tab5" class="tab-content" style="display: none;">
         <form action="{{ url_for('commands.power_mode_command')}}" method="POST">
+            <input type="hidden" name="csrf_token" value="{{ command_csrf_token() }}">
             <p>
                 <label for="satellite">Satellite: </label>
                 <input type="text" id="satellite" name="satellite" required>
@@ -109,6 +112,7 @@
 
     <div id="tab6" class="tab-content" style="display: none;">
         <form action="{{ url_for('commands.resume_normal_command')}}" method="POST">
+            <input type="hidden" name="csrf_token" value="{{ command_csrf_token() }}">
             <p>
                 <label for="satellite">Satellite: </label>
                 <input type="text" id="satellite" name="satellite" required>
@@ -119,6 +123,7 @@
 
     <div id="tab7" class="tab-content" style="display: none;">
         <form action="{{ url_for('commands.safe_mode_command')}}" method="POST">
+            <input type="hidden" name="csrf_token" value="{{ command_csrf_token() }}">
             <p>
                 <label for="satellite">Satellite: </label>
                 <input type="text" id="satellite" name="satellite" required>
@@ -129,15 +134,59 @@
 
     <div id="tab8" class="tab-content" style="display: none;">
         <form action="{{ url_for('commands.aim_satellite_command')}}" method="POST">
+            <input type="hidden" name="csrf_token" value="{{ command_csrf_token() }}">
             <p>
-                <label for="satellite">Satellite: </label>
-                <input type="text" id="satellite" name="satellite" required>
+                <label for="aim_satellite">Satellite: </label>
+                <select id="aim_satellite" name="satellite" required>
+                    <option value="" selected disabled>Select a satellite</option>
+                    {% for satellite in satellites %}
+                    <option value="{{ satellite.name }}">{{ satellite.name }}</option>
+                    {% endfor %}
+                </select>
             </p>
             <p>
                 <label for="aim_angle">Angle (in degrees) that the satellite should point to: </label>
                 <input type="number" min="0" max="360" step="1" id="aim_angle" name="aim_angle" required>
             </p>
             <button type="submit">Adjust Antenna Angle</button>
+        </form>
+    </div>
+    <div id="tab9" class="tab-content" style="display: none;">
+        <form action="{{ url_for('commands.adjust_orbit_command') }}" method="POST">
+            <input type="hidden" name="csrf_token" value="{{ command_csrf_token() }}">
+            <p>
+                <label for="adjust_orbit_command_satellite">Satellite: </label>
+                <select id="adjust_orbit_command_satellite" name="satellite" required>
+                    <option value="" selected disabled>Select a satellite</option>
+                    {% for satellite in satellites %}
+                    <option value="{{ satellite.name }}">{{ satellite.name }}</option>
+                    {% endfor %}
+                </select>
+            </p>
+            <p>
+                <label for="km_change">Orbit change (km): </label>
+                <input type="number" min="-30" max="30" step="any" id="km_change" name="km_change" required>
+            </p>
+            <button type="submit">Submit for review</button>
+        </form>
+    </div>
+    <div id="tab10" class="tab-content" style="display: none;">
+        <form action="{{ url_for('commands.firmware_update_command') }}" method="POST">
+            <input type="hidden" name="csrf_token" value="{{ command_csrf_token() }}">
+            <p>
+                <label for="firmware_update_command_satellite">Satellite: </label>
+                <select id="firmware_update_command_satellite" name="satellite" required>
+                    <option value="" selected disabled>Select a satellite</option>
+                    {% for satellite in satellites %}
+                    <option value="{{ satellite.name }}">{{ satellite.name }}</option>
+                    {% endfor %}
+                </select>
+            </p>
+            <p>
+                <label for="version">New Version: </label>
+                <input type="text" id="version" name="version" maxlength="20" required>
+            </p>
+            <button type="submit">Submit for review</button>
         </form>
     </div>
 </div>

@@ -9,11 +9,56 @@ Notice what this does NOT do (these are things teams build):
   - expire sessions
 """
 
+from time import time
+
 from flask import Blueprint, render_template, redirect, url_for, flash, request, session, abort
 from flask_login import login_user, logout_user, login_required, current_user
+from app.csrf import require_command_csrf
 from app.models import AuditEvent, User, db, Satellite
 
+
 auth_bp = Blueprint("auth", __name__)
+
+
+
+@auth_bp.route("/account", methods=["GET"])
+@login_required
+def account():
+    return render_template("account.html")
+
+@auth_bp.route("/account/password", methods=["POST"])
+@login_required
+def change_password():
+    require_command_csrf()
+
+    old_password = request.form.get("current_password", "")
+    new_password = request.form.get("new_password", "")
+    confirm_password = request.form.get("confirm_password", "")
+
+    if not current_user.check_password(old_password):
+        flash("Current password is incorrect.", "danger")
+        return redirect(url_for("auth.account"))
+
+    if new_password != confirm_password:
+        flash("New passwords do not match.", "danger")
+        return redirect(url_for("auth.account"))
+
+    if len(new_password) < 12 or len(new_password.encode("utf-8")) > 72:
+        flash("Use at least 12 characters and no more than 72 UTF-8 bytes.", "danger")
+        return redirect(url_for("auth.account"))
+
+    current_user.set_password(new_password)
+    current_user.session_version += 1
+
+    record_audit_event(
+        event_type="password_change",
+        outcome="success",
+        actor_user_id=current_user.id,
+    )
+    logout_user()
+    session.clear()
+    flash("Password updated. Please log in again.", "success")
+    return redirect(url_for("auth.login"))
 
 
 @auth_bp.route("/")
@@ -107,6 +152,7 @@ def login():
             reason_code = "account_inactive"
         else: # successful login
             session["session_version"] = user.session_version
+            session["last_activity"] = int(time())
             record_audit_event(
                 event_type="login",
                 outcome="success",

@@ -1,7 +1,4 @@
-from hmac import compare_digest
-from secrets import token_urlsafe
-
-from flask import Blueprint, abort, render_template, redirect, url_for, flash, request, session
+from flask import Blueprint, abort, render_template, redirect, url_for, flash, request
 from flask_login import login_user, logout_user, login_required, current_user
 
 from app.models import (
@@ -14,8 +11,10 @@ from app.simulator import COMMANDS, execute_command
 from app.auth import getAuthorizedRoute, record_audit_event
 
 from show_data import fmt
+from app.csrf import command_csrf_token, require_command_csrf
 
 commands_bp = Blueprint("commands", __name__)
+commands_bp.add_app_template_global(command_csrf_token)
 
 SENIOR_ROLES = {"senior", "admin"}
 OPERATOR_ROLES = {"midlevel", "senior", "admin"}
@@ -268,18 +267,6 @@ def safe_mode_command():
         abort(404)
 
     return submit_command(satellite, "safe_mode")
-
-@commands_bp.app_template_global()
-def command_csrf_token():
-    if "command_csrf_token" not in session:
-        session["command_csrf_token"] = token_urlsafe(32)
-    return session["command_csrf_token"]
-
-def require_command_csrf():
-    expected = session.get("command_csrf_token")
-    submitted = request.form.get("csrf_token", "")
-    if not expected or not compare_digest(expected.encode(), submitted.encode()):
-        abort(400, description="Invalid form token.")
 
 @commands_bp.route("/aim_satellite_command", methods=["POST"])
 @login_required

@@ -22,6 +22,7 @@
         </div>
         <div class="nav-right">
             <span class="nav-user">{{ current_user.display_name or current_user.username }}</span>
+            <a href="{{ url_for('auth.account') }}">My account</a>
             <a href="{{ url_for('auth.logout') }}" class="nav-logout">Log out</a>
         </div>
     </nav>

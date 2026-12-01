@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h1>Command requests</h1>
+
+<h2>My requests</h2>
+<ul>
+    {% for item in mine %}
+    <li>
+        #{{ item.id }} · {{ item.satellite.name }} · {{ item.command_type }}
+        {% if item.parameter is not none %} · {{ item.parameter }}{% endif %}
+        {% if item.status == "pending" %}
+            · Pending review
+        {% else %}
+            · {{ item.status | capitalize }}
+        {% endif %}
+        {% if item.review_reason %}
+            <p>Reason: {{ item.review_reason }}</p>
+        {% endif %}
+    </li>
+    {% else %}
+    <li>No requests yet.</li>
+    {% endfor %}
+</ul>
+
+<h2>My executed commands</h2>
+<ul>
+    {% for item in executed %}
+    <li>
+        {{ item.satellite.name if item.satellite else "Unknown satellite" }} ·
+        {{ item.command_type }}
+        {% if item.parameter is not none %} · {{ item.parameter }}{% endif %}
+        · Executed
+    </li>
+    {% else %}
+    <li>No executed commands yet.</li>
+    {% endfor %}
+</ul>
+
+<h2>Awaiting review</h2>
+{% for item in inbox %}
+<section>
+    <p>
+        #{{ item.id }} · {{ item.requester.username }} ·
+        {{ item.satellite.name }} · {{ item.command_type }}
+        {% if item.parameter is not none %} · {{ item.parameter }}{% endif %}
+    </p>
+
+    <form method="post"
+        action="{{ url_for('commands.review_command_request', request_id=item.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ command_csrf_token() }}">
+        <label>
+            Reason (required when rejecting)
+            <input type="text" name="reason" maxlength="500">
+        </label>
+        <button type="submit" name="decision" value="approve">Approve</button>
+        <button type="submit" name="decision" value="reject">Reject</button>
+    </form>
+</section>
+{% else %}
+<p>No requests awaiting your review.</p>
+{% endfor %}
+{% endblock %}

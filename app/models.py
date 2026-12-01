@@ -169,3 +169,33 @@ class AuditEvent(db.Model):
     target_user_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=True)  # The user affected by the action
     reason_code = db.Column(db.String(50))  # Optional reason code for the event
     ip_address = db.Column(db.String(45), nullable=True)
+
+
+class CommandRequest(db.Model):
+    """
+    Represents a command request that requires review and approval before execution.
+    """
+    
+    __tablename__ = "command_requests"
+
+    id = db.Column(db.Integer, primary_key=True)
+    satellite_id = db.Column(
+        db.Integer, db.ForeignKey("satellites.id"), nullable=False
+    )
+    requested_by_id = db.Column(
+        db.Integer, db.ForeignKey("users.id"), nullable=False, index=True
+    )
+
+    command_type = db.Column(db.String(50), nullable=False)
+    parameter = db.Column(db.String(100))
+    status = db.Column(db.String(20), nullable=False, default="pending")
+    required_role = db.Column(db.String(50), nullable=False)
+    created_at = db.Column(db.DateTime(timezone=True), default=utcnow, nullable=False)
+
+    reviewed_by_id = db.Column(db.Integer, db.ForeignKey("users.id"))
+    reviewed_at = db.Column(db.DateTime(timezone=True))
+    review_reason = db.Column(db.String(500))
+    execution_error = db.Column(db.Text)
+
+    satellite = db.relationship("Satellite")
+    requester = db.relationship("User", foreign_keys=[requested_by_id])

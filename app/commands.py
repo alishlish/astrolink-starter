@@ -1,9 +1,12 @@
+from hmac import compare_digest
+from secrets import token_urlsafe
+
 from flask import Blueprint, abort, render_template, redirect, url_for, flash, request, session
 from flask_login import login_user, logout_user, login_required, current_user
 
 from app.models import (
-    AuditEvent, User, Satellite, GroundStation, TelemetryReading,
-    CommandLog, Subscriber, LegacyAccessLog, db
+    AuditEvent, CommandRequest, User, Satellite, GroundStation, TelemetryReading,
+    CommandLog, Subscriber, LegacyAccessLog, db, utcnow
 )
 
 from app.simulator import COMMANDS, execute_command
@@ -14,6 +17,137 @@ from show_data import fmt
 
 commands_bp = Blueprint("commands", __name__)
 
+SENIOR_ROLES = {"senior", "admin"}
+OPERATOR_ROLES = {"midlevel", "senior", "admin"}
+ALL_OPERATOR_ROLES = {"junior", "midlevel", "senior", "admin"}
+
+REVIEWABLE_REQUIRED_ROLES = {
+    "midlevel": {"midlevel"},
+    "senior": {"midlevel", "senior"},
+    "admin": {"midlevel", "senior", "admin"},
+}
+
+COMMAND_POLICY = {
+    "critical": {
+        "direct": set(),
+        "request": SENIOR_ROLES,
+        "required_role": "senior",
+    },
+    "high": {
+        "direct": SENIOR_ROLES,
+        "request": {"midlevel"},
+        "required_role": "senior",
+    },
+    "medium": {
+        "direct": OPERATOR_ROLES,
+        "request": {"junior"},
+        "required_role": "midlevel",
+    },
+    "low": {
+        "direct": ALL_OPERATOR_ROLES,
+        "request": set(),
+        "required_role": None,
+    },
+}
+
+
+def get_command_access(command_type, role):
+    policy = COMMAND_POLICY[COMMANDS[command_type]["risk"]]
+
+    if role in policy["direct"]:
+        return "direct"
+    if role in policy["request"]:
+        return "request"
+
+    return "denied"
+
+"""
+Command request system
+"""
+@commands_bp.route("/command_requests", methods=["GET"])
+@login_required
+def command_requests():
+    role = current_user.permissions
+    if role not in ALL_OPERATOR_ROLES:
+        abort(403)
+
+    mine = (
+        CommandRequest.query
+        .filter_by(requested_by_id=current_user.id)
+        .order_by(CommandRequest.created_at.desc())
+        .all()
+    )
+
+    executed = (
+        CommandLog.query
+        .filter_by(user_id=current_user.id, status="executed")
+        .order_by(CommandLog.timestamp.desc(), CommandLog.id.desc())
+        .all()
+    )
+
+    inbox = (
+        CommandRequest.query
+        .filter(
+            CommandRequest.status == "pending",
+            CommandRequest.required_role.in_(REVIEWABLE_REQUIRED_ROLES.get(role, ())),
+            CommandRequest.requested_by_id != current_user.id,
+        )
+        .order_by(CommandRequest.created_at)
+        .all()
+    )
+
+    return render_template(
+        "command_requests.html", mine=mine, executed=executed, inbox=inbox
+    )
+
+@commands_bp.route("/command_requests/<int:request_id>/approve", methods=["POST"])
+@login_required
+def review_command_request(request_id):
+    require_command_csrf()
+
+    decision = request.form.get("decision")
+    reason = request.form.get("reason", "").strip()
+
+    statuses = {"approve": "approved", "reject": "rejected"}
+
+    if decision not in statuses:
+        abort(400, description="Invalid review decision.")
+
+    if len(reason) > 500:
+        abort(400, description="Reason is too long.")
+
+    if decision == "reject" and not reason:
+        abort(400, description="Reason is required for rejection.")
+
+    item = db.get_or_404(CommandRequest, request_id)
+    allowed_roles = REVIEWABLE_REQUIRED_ROLES.get(current_user.permissions, ())
+    if item.required_role not in allowed_roles or item.requested_by_id == current_user.id:
+        abort(403)
+
+    result = db.session.execute(
+        db.update(CommandRequest)
+        .where(
+            CommandRequest.id == request_id,
+            CommandRequest.status == "pending",
+            CommandRequest.required_role.in_(allowed_roles),
+            CommandRequest.requested_by_id != current_user.id,
+        )
+        .values(
+            status=statuses[decision],
+            reviewed_by_id=current_user.id,
+            reviewed_at=utcnow(),
+            review_reason=reason or None,
+        )
+    )
+
+    if result.rowcount != 1:
+        db.session.rollback()
+        abort(409, description="This request is no longer pending.")
+
+    db.session.commit()
+    flash(f"Request #{request_id} {statuses[decision]}.", "success")
+
+    return redirect(url_for("commands.command_requests"))
 
 @commands_bp.route("/display_satellites_command", methods=["GET"])
 def display_satellites_command():
@@ -108,40 +242,61 @@ def safe_mode_command():
     execute_command(satellite, "safe_mode", user_id=current_user.id)
     return getAuthorizedRoute()
 
+@commands_bp.app_template_global()
+def command_csrf_token():
+    if "command_csrf_token" not in session:
+        session["command_csrf_token"] = token_urlsafe(32)
+    return session["command_csrf_token"]
+
+def require_command_csrf():
+    expected = session.get("command_csrf_token")
+    submitted = request.form.get("csrf_token", "")
+    if not expected or not compare_digest(expected.encode(), submitted.encode()):
+        abort(400, description="Invalid form token.")
+
 @commands_bp.route("/aim_satellite_command", methods=["POST"])
 @login_required
 def aim_satellite_command():
-    allowed_roles = {"junior", "midlevel", "senior", "admin"}
-    if current_user.permissions not in allowed_roles:
-        record_audit_event(
-            event_type="command_antenna_point",
-            outcome="denied",
-            actor_user_id=current_user.id,
-            reason_code="insufficient_permissions",
-        )
+    command_type = "antenna_point"
+    access = get_command_access(command_type, current_user.permissions)
+    if access == "denied":
         abort(403)
+
+    require_command_csrf()
 
     sat_name = request.form.get("satellite", "").strip()
     satellite = Satellite.query.filter_by(name=sat_name).first()
     if satellite is None:
         abort(404)
 
-    angle = request.form.get("aim_angle", "").strip()
     try:
-        execute_command(satellite, "antenna_point", angle, user_id=current_user.id)
-    except ValueError as e:
-        db.session.rollback()
-        db.session.add(CommandLog(
-            satellite_id=satellite.id,
-            user_id=current_user.id,
-            command_type="antenna_point",
-            parameter=angle[:100],
-            status="failed",
-            description=str(e),
-        ))
-        db.session.commit()
-        abort(400, description=str(e))
-    return getAuthorizedRoute()
+        angle = float(request.form.get("aim_angle", "").strip())
+    except ValueError:
+        abort(400, description="Angle must be a number.")
+
+    if not (0 <= angle <= 360):
+        abort(400, description="Angle must be between 0 and 360 degrees.")
+
+    needs_review = access == "request"
+    policy = COMMAND_POLICY[COMMANDS[command_type]["risk"]]
+
+    item = CommandRequest(
+        satellite_id=satellite.id,
+        requested_by_id=current_user.id,
+        command_type=command_type,
+        parameter=str(angle),
+        status="pending" if needs_review else "authorized",
+        required_role=policy["required_role"] if needs_review else "none",
+    )
+    db.session.add(item)
+    db.session.commit()
+
+    if needs_review:
+        flash(f"Request #{item.id} submitted for review.", "success")
+    else:
+        flash(f"Request #{item.id} authorized. No approval required.", "success")
+
+    return redirect(url_for("commands.command_requests"))
     
 
 @commands_bp.route("/adjust_orbit_command", methods=["GET", "POST"])

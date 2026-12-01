@@ -137,9 +137,15 @@
 
     <div id="tab8" class="tab-content" style="display: none;">
         <form action="{{ url_for('commands.aim_satellite_command')}}" method="POST">
+            <input type="hidden" name="csrf_token" value="{{ command_csrf_token() }}">
             <p>
-                <label for="satellite">Satellite: </label>
-                <input type="text" id="satellite" name="satellite" required>
+                <label for="aim_satellite">Satellite: </label>
+                <select id="aim_satellite" name="satellite" required>
+                    <option value="" selected disabled>Select a satellite</option>
+                    {% for satellite in satellites %}
+                    <option value="{{ satellite.name }}">{{ satellite.name }}</option>
+                    {% endfor %}
+                </select>
             </p>
             <p>
                 <label for="aim_angle">Angle (in degrees) that the satellite should point to: </label>

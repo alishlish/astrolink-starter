@@ -41,19 +41,19 @@ def visitor():
 @login_required
 def junior():
     """Junior Home"""
-    return render_template("junior.html")
+    return render_template("junior.html", satellites=Satellite.query.order_by(Satellite.name).all())
 
 @auth_bp.route("/midlevel")
 @login_required
 def midlevel():
     """Mid Home"""
-    return render_template("midlevel.html")
+    return render_template("midlevel.html", satellites=Satellite.query.order_by(Satellite.name).all())
 
 @auth_bp.route("/senior")
 @login_required
 def senior():
     """Senior Home"""
-    return render_template("senior.html")
+    return render_template("senior.html", satellites=Satellite.query.order_by(Satellite.name).all())
 
 
 @auth_bp.route("/admin")

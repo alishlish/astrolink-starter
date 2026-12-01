@@ -15,6 +15,9 @@
             <a href="/" class="logo">AstroLink</a>
             <div class="nav-links">
                 {# Add links to your own pages here #}
+                {% if current_user.permissions in ("junior", "midlevel", "senior", "admin") %}
+                <a href="{{ url_for('commands.command_requests') }}">Command requests</a>
+                {% endif %}
             </div>
         </div>
         <div class="nav-right">

@@ -1,63 +1,108 @@
 {% extends "base.html" %}
+{% block title_extra %} — Command status{% endblock %}
+{% block page_styles %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/overview.css') }}">
+<script src="{{ url_for('static', filename='js/details.js') }}" defer></script>
+{% endblock %}
+
+{% macro timestamp(value) -%}
+    {{ value.strftime('%Y-%m-%d %H:%M UTC') if value else 'Unknown time' }}
+{%- endmacro %}
+
+{% macro command_row(item, kind, date) %}
+{% set command = commands.get(item.command_type, {}) %}
+{% set dialog_id = 'command-' ~ kind ~ '-' ~ item.id %}
+{% set satellite = item.satellite.name if item.satellite else 'Unknown satellite' %}
+{% set label = command.get('label') or item.command_type | replace('_', ' ') | capitalize %}
+{% set status = 'Pending review' if item.status == 'pending' else item.status | replace('_', ' ') | capitalize %}
+<button class="request-row" type="button" aria-haspopup="dialog" data-dialog="{{ dialog_id }}">
+    <strong>{{ satellite }}</strong>
+    <span>{{ label }}</span>
+    <span class="request-status"><span class="status-badge status-{{ item.status }}">{{ status }}</span></span>
+    <span class="request-date">{{ timestamp(date) }}</span>
+</button>
+<dialog class="detail-dialog" id="{{ dialog_id }}" aria-labelledby="{{ dialog_id }}-title">
+    <h2 id="{{ dialog_id }}-title">{{ label }}</h2>
+    <dl class="detail-lines">
+        <dt>Satellite</dt><dd>{{ satellite }}</dd>
+        <dt>Status</dt><dd>{{ status }}</dd>
+        {% if item.parameter is not none %}<dt>Parameter</dt><dd>{{ item.parameter }}</dd>{% endif %}
+        {% if kind == 'executed' %}
+        <dt>Result</dt><dd>{{ item.description or 'No result recorded.' }}</dd>
+        <dt>Executed</dt><dd>{{ timestamp(item.timestamp) }}</dd>
+        {% else %}
+        <dt>Request</dt><dd>#{{ item.id }}</dd>
+        <dt>Submitted</dt><dd>{{ timestamp(item.created_at) }}</dd>
+        {% if item.reviewed_at %}<dt>Reviewed</dt><dd>{{ timestamp(item.reviewed_at) }}</dd>{% endif %}
+        {% if item.review_reason %}<dt>Review reason</dt><dd>{{ item.review_reason }}</dd>{% endif %}
+        {% if item.execution_error %}<dt>Execution error</dt><dd>{{ item.execution_error }}</dd>{% endif %}
+        {% endif %}
+        {% if kind in ('review', 'approved') %}<dt>Requested by</dt><dd>{{ item.requester.username }}</dd>{% endif %}
+    </dl>
+        {% if kind == 'review' %}
+        <form method="post" data-review-form action="{{ url_for('commands.review_command_request', request_id=item.id, review_page=pages.review_page) }}">
+            <input type="hidden" name="csrf_token" value="{{ command_csrf_token() }}">
+            <div class="form-group">
+                <label for="reason-{{ item.id }}">Reason (required when rejecting)</label>
+                <input id="reason-{{ item.id }}" type="text" name="reason" maxlength="500" aria-describedby="reason-error-{{ item.id }}">
+                <p class="review-error" id="reason-error-{{ item.id }}" role="alert" hidden></p>
+            </div>
+            <button class="btn btn-success btn-small" type="submit" name="decision" value="approve">Approve</button>
+            <button class="btn btn-danger btn-small" type="submit" name="decision" value="reject">Reject</button>
+        </form>
+        {% endif %}
+    <form method="dialog" class="dialog-actions"><button class="btn dialog-close" autofocus>Close</button></form>
+</dialog>
+{% endmacro %}
 
 {% block content %}
-<h1>Command requests</h1>
+<header class="fleet-header">
+    <div>
+        <h1>Command status</h1>
+        <p>Review requests and track command activity.</p>
+    </div>
+</header>
 
-<h2>My requests</h2>
-<ul>
-    {% for item in mine %}
-    <li>
-        #{{ item.id }} · {{ item.satellite.name }} · {{ item.command_type }}
-        {% if item.parameter is not none %} · {{ item.parameter }}{% endif %}
-        {% if item.status == "pending" %}
-            · Pending review
+<div class="request-stack">
+    {% for kind, title, empty in [
+        ('history', 'Command history', 'No approved or executed commands yet.'),
+        ('review', 'Awaiting review', 'No requests awaiting your review.'),
+        ('request', 'My requests', 'No requests yet.')
+    ] %}
+    {% set section = sections[kind] %}
+    {% set page_param = kind ~ '_page' %}
+    <section class="fleet-card request-column" id="log-{{ kind }}">
+        <h2>{{ title }} <span>{{ section.total }}</span></h2>
+        {% if section.rows %}
+        <div class="request-head" aria-hidden="true">
+            <span>Satellite</span><span>Command</span><span>Status</span><span>Time (UTC)</span>
+        </div>
+        {% for row in section.rows %}
+            {% if kind == 'history' %}
+                {{ command_row(row[0], row[1], row[2]) }}
+            {% else %}
+                {{ command_row(row, kind, row.created_at) }}
+            {% endif %}
+        {% endfor %}
         {% else %}
-            · {{ item.status | capitalize }}
+        <p>{{ empty }}</p>
         {% endif %}
-        {% if item.review_reason %}
-            <p>Reason: {{ item.review_reason }}</p>
+        {% if section.page_count > 1 %}
+        <div class="request-pagination" role="group" aria-label="{{ title }} pagination">
+            {% if section.page > 1 %}
+            <a href="{{ url_for('commands.command_requests', _anchor='log-' ~ kind, **dict(pages, **{page_param: section.page - 1})) }}">Previous</a>
+            {% else %}
+            <span aria-disabled="true">Previous</span>
+            {% endif %}
+            <span>Page {{ section.page }} of {{ section.page_count }}</span>
+            {% if section.page < section.page_count %}
+            <a href="{{ url_for('commands.command_requests', _anchor='log-' ~ kind, **dict(pages, **{page_param: section.page + 1})) }}">Next</a>
+            {% else %}
+            <span aria-disabled="true">Next</span>
+            {% endif %}
+        </div>
         {% endif %}
-    </li>
-    {% else %}
-    <li>No requests yet.</li>
+    </section>
     {% endfor %}
-</ul>
-
-<h2>My executed commands</h2>
-<ul>
-    {% for item in executed %}
-    <li>
-        {{ item.satellite.name if item.satellite else "Unknown satellite" }} ·
-        {{ item.command_type }}
-        {% if item.parameter is not none %} · {{ item.parameter }}{% endif %}
-        · Executed
-    </li>
-    {% else %}
-    <li>No executed commands yet.</li>
-    {% endfor %}
-</ul>
-
-<h2>Awaiting review</h2>
-{% for item in inbox %}
-<section>
-    <p>
-        #{{ item.id }} · {{ item.requester.username }} ·
-        {{ item.satellite.name }} · {{ item.command_type }}
-        {% if item.parameter is not none %} · {{ item.parameter }}{% endif %}
-    </p>
-
-    <form method="post"
-        action="{{ url_for('commands.review_command_request', request_id=item.id) }}">
-        <input type="hidden" name="csrf_token" value="{{ command_csrf_token() }}">
-        <label>
-            Reason (required when rejecting)
-            <input type="text" name="reason" maxlength="500">
-        </label>
-        <button type="submit" name="decision" value="approve">Approve</button>
-        <button type="submit" name="decision" value="reject">Reject</button>
-    </form>
-</section>
-{% else %}
-<p>No requests awaiting your review.</p>
-{% endfor %}
+</div>
 {% endblock %}

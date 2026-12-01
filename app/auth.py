@@ -14,7 +14,7 @@ from time import time
 from flask import Blueprint, render_template, redirect, url_for, flash, request, session, abort
 from flask_login import login_user, logout_user, login_required, current_user
 from app.csrf import require_command_csrf
-from app.models import AuditEvent, User, db, Satellite
+from app.models import AuditEvent, User, db, Satellite, GroundStation, Subscriber, LegacyAccessLog
 
 
 auth_bp = Blueprint("auth", __name__)
@@ -64,7 +64,7 @@ def change_password():
 @auth_bp.route("/")
 def index():
     if current_user.is_authenticated:
-        return getAuthorizedRoute()
+        return redirect(url_for("auth.home"))
     return redirect(url_for("auth.login"))
 
 # home routes
@@ -72,8 +72,11 @@ def index():
 @auth_bp.route("/home")
 @login_required
 def home():
-    """Placeholder page after login. Point this at your own tool's main page."""
-    return render_template("home.html")
+    return render_template(
+        "home.html",
+        satellites=Satellite.query.order_by(Satellite.name).all(),
+        stations=GroundStation.query.order_by(GroundStation.name).all(),
+    )
 
 
 @auth_bp.route("/visitor")
@@ -85,20 +88,23 @@ def visitor():
 @auth_bp.route("/junior")
 @login_required
 def junior():
-    """Junior Home"""
-    return render_template("junior.html", satellites=Satellite.query.order_by(Satellite.name).all())
+    if current_user.permissions != "junior":
+        abort(403)
+    return render_template("operations.html", role="junior", satellites=Satellite.query.order_by(Satellite.name).all())
 
 @auth_bp.route("/midlevel")
 @login_required
 def midlevel():
-    """Mid Home"""
-    return render_template("midlevel.html", satellites=Satellite.query.order_by(Satellite.name).all())
+    if current_user.permissions != "midlevel":
+        abort(403)
+    return render_template("operations.html", role="midlevel", satellites=Satellite.query.order_by(Satellite.name).all())
 
 @auth_bp.route("/senior")
 @login_required
 def senior():
-    """Senior Home"""
-    return render_template("senior.html", satellites=Satellite.query.order_by(Satellite.name).all())
+    if current_user.permissions != "senior":
+        abort(403)
+    return render_template("operations.html", role="senior", satellites=Satellite.query.order_by(Satellite.name).all())
 
 
 @auth_bp.route("/admin")
@@ -108,7 +114,41 @@ def admin():
         abort(403)
 
     satellites = Satellite.query.order_by(Satellite.name).all()
-    return render_template("admin.html", satellites=satellites)
+    return render_template("operations.html", role="admin", satellites=satellites)
+
+
+@auth_bp.route("/admin/users")
+@login_required
+def admin_users():
+    if current_user.permissions != "admin":
+        abort(403)
+    return render_template("operations.html", role="admin", section="users")
+
+
+@auth_bp.route("/admin/logs")
+@login_required
+def admin_logs():
+    if current_user.permissions != "admin":
+        abort(403)
+    categories = {
+        "subscribers": "Subscribers",
+        "legacy": "Legacy access log",
+        "audit": "Audit events",
+    }
+    category = request.args.get("category", "subscribers")
+    if category not in categories:
+        abort(404)
+
+    if category == "subscribers":
+        records = Subscriber.query.order_by(Subscriber.id).all()
+    elif category == "legacy":
+        records = LegacyAccessLog.query.order_by(
+            LegacyAccessLog.timestamp.desc(), LegacyAccessLog.id.desc()
+        ).limit(40).all()
+    else:
+        records = AuditEvent.query.order_by(AuditEvent.timestamp.desc(), AuditEvent.id.desc()).all()
+
+    return render_template("admin_logs.html", categories=categories, category=category, records=records)
 
 
 # commands
@@ -134,7 +174,7 @@ def getAuthorizedRoute():
 @auth_bp.route("/login", methods=["GET", "POST"])
 def login():
     if current_user.is_authenticated:
-        return getAuthorizedRoute()
+        return redirect(url_for("auth.home"))
 
     if request.method == "POST":
         username = request.form.get("username", "").strip()
@@ -159,7 +199,7 @@ def login():
                 actor_user_id=user.id
             )
             flash(f"Logged in as {user.display_name or user.username}.", "success")
-            return getAuthorizedRoute()
+            return redirect(url_for("auth.home"))
 
 
         record_audit_event(

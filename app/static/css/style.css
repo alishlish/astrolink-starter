@@ -38,6 +38,13 @@ nav {
 }
 
 .logo {
+    display: inline-flex;
+    align-items: center;
+    min-height: 36px;
+    padding: 3px 9px;
+    border: 1px solid #293a50;
+    border-radius: 6px;
+    background: var(--bg-panel);
     font-weight: 700;
     font-size: 18px;
     color: var(--accent);
@@ -45,6 +52,9 @@ nav {
     letter-spacing: 1px;
     text-transform: uppercase;
 }
+
+.logo:hover { border-color: var(--accent); background: var(--bg-input); }
+.logo:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 
 .nav-left { display: flex; align-items: center; gap: 24px; }
 
@@ -72,8 +82,6 @@ nav {
     align-items: center;
     gap: 16px;
 }
-
-.nav-user { color: var(--fg-muted); font-size: 13px; }
 
 .nav-logout {
     color: var(--fg-muted);
@@ -178,7 +186,7 @@ input:focus, select:focus, textarea:focus {
 }
 
 .btn-primary { background: var(--accent); color: #000; }
-.btn-primary:hover { background: var(--accent-hover); }
+.btn-primary:not(:disabled):hover { background: var(--accent-hover); }
 .btn-danger { background: var(--danger); color: #fff; }
 .btn-danger:hover { background: #dc2626; }
 .btn-success { background: var(--success); color: #000; }
@@ -339,4 +347,17 @@ tr:last-child td { border-bottom: none; }
 .command_tabs select {
     background-color: white;
     color: black;
+}
+.nav-account {
+    color: var(--fg);
+    text-decoration: none;
+    padding: 6px 10px;
+    border: 1px solid #293a50;
+    border-radius: 6px;
+    font-size: 13px;
+}
+
+.nav-account:hover, .nav-account[aria-current="page"] {
+    color: var(--accent);
+    background: var(--bg-input);
 }

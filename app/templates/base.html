@@ -7,6 +7,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    {% block page_styles %}{% endblock %}
 </head>
 <body>
     {% if current_user.is_authenticated %}
@@ -14,15 +15,20 @@
         <div class="nav-left">
             <a href="/" class="logo">AstroLink</a>
             <div class="nav-links">
-                {# Add links to your own pages here #}
-                {% if current_user.permissions in ("junior", "midlevel", "senior", "admin") %}
-                <a href="{{ url_for('commands.command_requests') }}">Command requests</a>
+                {% if current_user.permissions in ('junior', 'midlevel', 'senior', 'admin') %}
+                {% set operations_page = 'auth.' ~ current_user.permissions %}
+                <a href="{{ url_for(operations_page) }}"{% if request.endpoint == operations_page %} class="active" aria-current="page"{% endif %}>Operations</a>
                 {% endif %}
+                {% if current_user.permissions == 'admin' %}
+                {% for endpoint, title in [('auth.admin_users', 'User management'), ('auth.admin_logs', 'Logs')] %}
+                <a href="{{ url_for(endpoint) }}"{% if request.endpoint == endpoint %} class="active" aria-current="page"{% endif %}>{{ title }}</a>
+                {% endfor %}
+                {% endif %}
+                <a href="{{ url_for('commands.command_requests') }}"{% if request.endpoint == 'commands.command_requests' %} class="active" aria-current="page"{% endif %}>Command status</a>
             </div>
         </div>
         <div class="nav-right">
-            <span class="nav-user">{{ current_user.display_name or current_user.username }}</span>
-            <a href="{{ url_for('auth.account') }}">My account</a>
+            <a class="nav-account" href="{{ url_for('auth.account') }}"{% if request.endpoint == 'auth.account' %} aria-current="page"{% endif %}>{{ current_user.display_name or current_user.username }}</a>
             <a href="{{ url_for('auth.logout') }}" class="nav-logout">Log out</a>
         </div>
     </nav>
@@ -33,7 +39,7 @@
         {% if messages %}
         <div class="flash-messages">
             {% for category, message in messages %}
-            <div class="flash flash-{{ category }}">{{ message }}</div>
+            <div class="flash flash-{{ category }}"{% if request.endpoint == "auth.home" %} role="{{ 'alert' if category == 'danger' else 'status' }}"{% endif %}>{{ message }}</div>
             {% endfor %}
         </div>
         {% endif %}

@@ -1,4 +1,6 @@
-from flask import Blueprint, abort, render_template, redirect, url_for, flash, request
+from datetime import timezone
+
+from flask import Blueprint, abort, render_template, redirect, url_for, flash, request, jsonify
 from flask_login import login_user, logout_user, login_required, current_user
 
 from app.models import (
@@ -95,13 +97,10 @@ Command request system
 @login_required
 def command_requests():
     role = current_user.permissions
-    if role not in ALL_OPERATOR_ROLES:
-        abort(403)
-
     mine = (
         CommandRequest.query
         .filter_by(requested_by_id=current_user.id)
-        .order_by(CommandRequest.created_at.desc())
+        .order_by(CommandRequest.created_at.desc(), CommandRequest.id.desc())
         .all()
     )
 
@@ -119,13 +118,48 @@ def command_requests():
             CommandRequest.required_role.in_(REVIEWABLE_REQUIRED_ROLES.get(role, ())),
             CommandRequest.requested_by_id != current_user.id,
         )
-        .order_by(CommandRequest.created_at)
+        .order_by(CommandRequest.created_at, CommandRequest.id)
         .all()
     )
 
-    return render_template(
-        "command_requests.html", mine=mine, executed=executed, inbox=inbox
+    approved = (
+        CommandRequest.query
+        .filter(
+            CommandRequest.status == "approved",
+            (CommandRequest.requested_by_id == current_user.id)
+            | (CommandRequest.reviewed_by_id == current_user.id),
+        )
+        .order_by(CommandRequest.reviewed_at.desc(), CommandRequest.id.desc())
+        .all()
     )
+
+    def history_time(entry):
+        date = entry[2]
+        if date is None:
+            return float("-inf")
+        if date.tzinfo is None:
+            date = date.replace(tzinfo=timezone.utc)
+        return date.timestamp()
+
+    history = sorted(
+        [(item, "executed", item.timestamp) for item in executed]
+        + [(item, "approved", item.reviewed_at or item.created_at) for item in approved],
+        key=history_time,
+        reverse=True,
+    )
+
+    page_size = 5
+    sections = {}
+    pages = {}
+    for kind, rows in (("history", history), ("review", inbox), ("request", mine)):
+        total = len(rows)
+        page_count = max(1, (total + page_size - 1) // page_size)
+        page = max(1, min(request.args.get(f"{kind}_page", 1, type=int), page_count))
+        start = (page - 1) * page_size
+        pages[f"{kind}_page"] = page
+        sections[kind] = dict(rows=rows[start:start + page_size], total=total, page=page, page_count=page_count)
+
+    return render_template("command_requests.html", sections=sections, pages=pages, commands=COMMANDS)
 
 @commands_bp.route("/command_requests/<int:request_id>/approve", methods=["POST"])
 @login_required
@@ -143,13 +177,18 @@ def review_command_request(request_id):
     if len(reason) > 500:
         abort(400, description="Reason is too long.")
 
-    if decision == "reject" and not reason:
-        abort(400, description="Reason is required for rejection.")
-
     item = db.get_or_404(CommandRequest, request_id)
     allowed_roles = REVIEWABLE_REQUIRED_ROLES.get(current_user.permissions, ())
     if item.required_role not in allowed_roles or item.requested_by_id == current_user.id:
         abort(403)
+
+    if decision == "reject" and not reason:
+        flash("Enter a reason before rejecting this request.", "danger")
+        return redirect(url_for(
+            "commands.command_requests",
+            review_page=request.args.get("review_page", 1, type=int),
+            _anchor=f"command-review-{request_id}",
+        ))
 
     result = db.session.execute(
         db.update(CommandRequest)
@@ -206,8 +245,8 @@ def display_telemetry_command():
 @commands_bp.route("/ping_command", methods=["POST"])
 @login_required
 def ping_command():
-    allowed_roles = {"junior", "midlevel", "senior", "admin"}
-    if current_user.permissions not in allowed_roles:
+    require_command_csrf()
+    if current_user.permissions not in ALL_OPERATOR_ROLES:
         abort(403)
 
     sat_name = request.form.get("satellite", "").strip()
@@ -215,7 +254,21 @@ def ping_command():
     if satellite is None:
         abort(404)
 
-    execute_command(satellite, "ping", user_id=current_user.id)
+    try:
+        result = execute_command(satellite, "ping", user_id=current_user.id)
+    except ValueError as error:
+        message = f"Ping failed: {error}"
+        success = False
+    else:
+        message = f"Ping successful: {result}"
+        success = True
+
+    if request.accept_mimetypes.best == "application/json":
+        return jsonify(success=success, message=message), 200 if success else 409
+
+    flash(message, "success" if success else "danger")
+    if current_user.permissions == "junior":
+        return redirect(url_for("auth.home"))
     return getAuthorizedRoute()
 
 @commands_bp.route("/power_mode_command", methods=["POST"])
@@ -389,6 +442,8 @@ def add_user_command():
         db.session.add(user)
         db.session.commit()
 
+    if current_user.is_authenticated and current_user.permissions == "admin":
+        return redirect(url_for("auth.admin_users"))
     return getAuthorizedRoute()
 
 @commands_bp.route("/remove_user_command", methods=["GET", "POST"])
@@ -400,6 +455,8 @@ def remove_user_command():
         user.employment_status = "left"
         db.session.commit()
         
+    if current_user.is_authenticated and current_user.permissions == "admin":
+        return redirect(url_for("auth.admin_users"))
     return getAuthorizedRoute()
 
 @commands_bp.route("/assign_user_permissions_command", methods=["GET", "POST"])
@@ -412,5 +469,7 @@ def assign_user_permissions_command():
         user.permissions = permissions
         db.session.commit()
 
+    if current_user.is_authenticated and current_user.permissions == "admin":
+        return redirect(url_for("auth.admin_users"))
     return getAuthorizedRoute()
 

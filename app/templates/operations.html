@@ -1,0 +1,216 @@
+{% extends "base.html" %}
+{% set section = section | default('operations') %}
+{% set section_titles = {'operations': 'Operations', 'users': 'User management'} %}
+{% block title_extra %} — {{ section_titles[section] }}{% endblock %}
+{% block page_styles %}
+<script src="{{ url_for('static', filename='js/details.js') }}" defer></script>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/overview.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/operations.css') }}">
+<script src="{{ url_for('static', filename='js/operations.js') }}" defer></script>
+{% endblock %}
+
+{% set operations = [
+    ('antenna', 'Adjust antenna angle', 'Set a new antenna bearing for a satellite.', 'aim_satellite_command'),
+    ('power', 'Change power mode', 'Switch a satellite between normal and low power.', 'power_mode_command'),
+    ('safe', 'Enter safe mode', 'Keep only essential satellite systems running.', 'safe_mode_command')
+] %}
+
+{% set role_names = {'junior': 'Junior operator', 'midlevel': 'Mid-level operator', 'senior': 'Senior operator', 'admin': 'Administrator'} %}
+{% set deorbit = [('deorbit', 'Deorbit satellite', 'Request approval to permanently take a satellite out of orbit.', 'deorbit_satellite_command')] %}
+{% if role == 'admin' %}
+    {% set operations = deorbit %}
+{% elif role != 'junior' %}
+    {% set operations = operations + [
+        ('resume', 'Resume normal operation', 'Bring a satellite out of safe mode.', 'resume_normal_command'),
+        ('orbit', 'Adjust orbit', 'Change the satellite’s orbital altitude.', 'adjust_orbit_command'),
+        ('firmware', 'Update firmware', 'Specify a new firmware version.', 'firmware_update_command')
+    ] + (deorbit if role == 'senior' else []) %}
+{% endif %}
+{% set records = [] %}
+{% set account_tools = [] %}
+{% if section == 'users' %}
+    {% set records = [('users', 'Users', 'View current users.', 'display_users_command')] %}
+    {% set account_tools = [
+        ('add', 'Add user', 'Create a user account.', 'add_user_command'),
+        ('remove', 'Remove user', 'Deactivate a user account.', 'remove_user_command'),
+        ('assign', 'Assign permissions', 'Set a user’s role.', 'assign_user_permissions_command')
+    ] %}
+{% endif %}
+{% set operations = (operations if section == 'operations' and satellites else []) + records + account_tools %}
+{% set combine_modes = satellites and role in ('midlevel', 'senior') %}
+{% set menu = namespace(items=[]) %}
+{% for item in operations %}
+    {% if combine_modes and item[0] == 'safe' %}
+        {% set menu.items = menu.items + [('mode', 'Satellite operating mode', 'Enter safe mode or restore normal operation.', none)] %}
+    {% elif not combine_modes or item[0] != 'resume' %}
+        {% set menu.items = menu.items + [item] %}
+    {% endif %}
+{% endfor %}
+
+{% block content %}
+<div class="operations-page">
+    <header class="fleet-header">
+        <div>
+            <p class="operation-role">{{ role_names[role] }}</p>
+            <h1>{{ section_titles[section] if role == "admin" else "Satellite operations" }}</h1>
+            {% if section == "users" %}
+            <p>View user accounts and manage their access.</p>
+            {% elif section == "operations" %}
+            <p>Choose an operation to see its details.</p>
+            {% endif %}
+        </div>
+    </header>
+
+    {% if operations %}
+    <div class="operations-layout">
+        <fieldset class="operation-options">
+            <legend>{{ {'operations': 'Available operations', 'users': 'User tools'}[section] }}</legend>
+            {% for key, title, description, endpoint in menu.items %}
+            <label class="operation-option">
+                <input type="radio" name="operation" value="{{ key }}" data-action="{{ 'View records' if (key, title, description, endpoint) in records else 'Request change' if role == 'junior' or key == 'deorbit' or (role == 'midlevel' and key in ('orbit', 'firmware')) else 'Continue' }}" {% if loop.first %}checked{% endif %}>
+                {{ title }}
+            </label>
+            {% endfor %}
+        </fieldset>
+        <section class="fleet-card operation-preview">
+            {% for key, title, description, endpoint in menu.items %}
+            <div data-preview="{{ key }}" {% if not loop.first %}hidden{% endif %}>
+                <h2>{{ title }}</h2>
+                <p>{{ description }}</p>
+                {% if key == 'mode' %}
+                <div class="operation-actions">
+                    <button type="button" class="btn operation-mode-action" data-dialog="operation-safe" aria-haspopup="dialog">Enter safe mode</button>
+                    <button type="button" class="btn operation-mode-action" data-dialog="operation-resume" aria-haspopup="dialog">Resume normal operation</button>
+                </div>
+                {% endif %}
+                {% if key == 'safe' %}<p>Safe mode takes customer connections offline.</p>{% endif %}
+            </div>
+            {% endfor %}
+            <div class="operation-actions" id="operation-primary-action">
+                <button type="button" class="btn btn-primary" id="review-operation" aria-haspopup="dialog">Request change</button>
+            </div>
+        </section>
+    </div>
+    {% else %}
+    <p class="fleet-card">There are no satellites available for requests.</p>
+    {% endif %}
+
+    {% for key, title, description, endpoint in operations %}
+    <dialog class="detail-dialog operation-dialog" id="operation-{{ key }}" aria-labelledby="operation-{{ key }}-title">
+        <h2 id="operation-{{ key }}-title">{{ title }}</h2>
+        <p>{{ description }}</p>
+        {% if (key, title, description, endpoint) in records %}
+        <div class="operation-records" data-source="{{ url_for('commands.' ~ endpoint) }}">
+            <p role="status"></p>
+            <ul></ul>
+        </div>
+        <form method="dialog" class="dialog-actions"><button class="btn dialog-close">Close</button></form>
+        {% elif (key, title, description, endpoint) in account_tools %}
+        <form action="{{ url_for('commands.' ~ endpoint) }}" method="post">
+            {% set fields = [('username', 'Username', 'text')] %}
+            {% if key == 'add' %}
+                {% set fields = fields + [('password', 'Password', 'password'), ('display_name', 'Display name', 'text'), ('job_title', 'Job title', 'text')] %}
+            {% endif %}
+            {% for field, label, type in fields %}
+            <div class="form-group">
+                <label for="{{ key }}-{{ field }}">{{ label }}</label>
+                <input id="{{ key }}-{{ field }}" name="{{ field }}" type="{{ type }}" required>
+            </div>
+            {% endfor %}
+            {% if key != 'remove' %}
+            <div class="form-group">
+                <label for="{{ key }}-permissions">Role</label>
+                <select id="{{ key }}-permissions" name="permissions" required>
+                    <option value="" selected disabled>Select a role</option>
+                    <option value="visitor">Visitor</option>
+                    {% for value, label in role_names.items() %}
+                    <option value="{{ value }}">{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            {% endif %}
+            <div class="operation-actions">
+                <button type="submit" class="btn btn-primary" disabled>{{ title }}</button>
+                <button type="button" class="btn dialog-close operation-cancel">Close</button>
+            </div>
+        </form>
+        {% else %}
+        <form action="{{ url_for('commands.' ~ endpoint) }}" method="post">
+            <input type="hidden" name="csrf_token" value="{{ command_csrf_token() }}">
+            <div class="form-group">
+                <label for="{{ key }}-satellite">Satellite</label>
+                <select id="{{ key }}-satellite" name="satellite" required autofocus>
+                    <option value="" selected disabled>Select a satellite</option>
+                    {% for satellite in satellites %}
+                    <option value="{{ satellite.name }}"
+                        data-status="{{ (satellite.status or 'Unknown') | replace('_', ' ') | capitalize }}"
+                        data-bearing="{{ (satellite.antenna_bearing_deg ~ '°') if satellite.antenna_bearing_deg is not none else 'Unknown' }}"
+                        data-altitude="{{ satellite.orbit_altitude_km ~ ' km' if satellite.orbit_altitude_km is not none else 'Unknown' }}"
+                        data-coverage="{{ satellite.coverage_region or 'Unknown' }}"
+                        data-fuel="{{ satellite.fuel_remaining_pct ~ '%' if satellite.fuel_remaining_pct is not none else 'Unknown' }}"
+                        data-firmware="{{ satellite.firmware_version or 'Unknown' }}"
+                        data-power="{{ (satellite.power_mode or 'Unknown') | replace('_', ' ') | capitalize }}">
+                        {{ satellite.name }}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="operation-comparison">
+                <section class="operation-state" aria-live="polite">
+                    <h3>Current state</h3>
+                    <p data-state-placeholder>Select a satellite to see its current state.</p>
+                    <dl hidden>
+                        {% for label, field in [('Status', 'status'), ('Power mode', 'power'), ('Antenna bearing', 'bearing'), ('Orbit altitude', 'altitude'), ('Coverage', 'coverage'), ('Fuel remaining', 'fuel'), ('Firmware', 'firmware')] %}
+                        <dt>{{ label }}</dt>
+                        <dd data-current="{{ field }}"></dd>
+                        {% endfor %}
+                    </dl>
+                </section>
+                <section class="operation-state">
+                    {% if key == 'antenna' %}
+                    <div class="form-group">
+                        <label for="aim-angle">New antenna bearing (°)</label>
+                        <input id="aim-angle" name="aim_angle" type="number" min="0" max="360" step="1" required disabled
+                               aria-describedby="bearing-help">
+                        <p id="bearing-help">Enter an angle from 0 to 360 degrees.</p>
+                        <p id="bearing-error" class="bearing-error" role="alert" hidden></p>
+                    </div>
+                    {% elif key == 'power' %}
+                    <div class="form-group">
+                        <label for="new-power-mode">Requested power mode</label>
+                        <select id="new-power-mode" name="mode" required disabled>
+                            <option value="" selected disabled>Select a power mode</option>
+                            <option value="0">Low power</option>
+                            <option value="1">Normal</option>
+                        </select>
+                    </div>
+                    {% elif key == 'orbit' %}
+                    <div class="form-group">
+                        <label for="orbit-change">Altitude change (km)</label>
+                        <input id="orbit-change" name="km_change" type="number" min="-30" max="30" step="any" required disabled>
+                        <p>Enter a value from −30 to 30 km.</p>
+                    </div>
+                    {% elif key == 'firmware' %}
+                    <div class="form-group">
+                        <label for="firmware-version">New firmware version</label>
+                        <input id="firmware-version" name="version" maxlength="20" required disabled>
+                    </div>
+                    {% elif key == 'safe' %}
+                    <p class="operation-warning">Safe mode takes customer connections offline.</p>
+                    {% else %}
+                    <p>{{ description }}</p>
+                    {% endif %}
+                </section>
+            </div>
+
+            <div class="operation-actions">
+                <button type="submit" class="btn btn-primary" disabled>{{ 'Submit for review' if role == 'junior' or key == 'deorbit' or (role == 'midlevel' and key in ('orbit', 'firmware')) else 'Execute' if key == 'resume' else 'Authorize command' }}</button>
+                <button type="button" class="btn dialog-close operation-cancel">Close</button>
+            </div>
+        </form>
+        {% endif %}
+    </dialog>
+    {% endfor %}
+</div>
+{% endblock %}

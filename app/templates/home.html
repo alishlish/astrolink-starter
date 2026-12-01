@@ -1,15 +1,91 @@
 {% extends "base.html" %}
-{% block title_extra %} — Home{% endblock %}
+{% block title_extra %} — Fleet overview{% endblock %}
+{% block page_styles %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/overview.css') }}">
+<script src="{{ url_for('static', filename='js/details.js') }}" defer></script>
+{% endblock %}
+
+{% macro status(value) %}
+<span class="status-badge status-{{ value }}">{{ (value or 'unknown') | replace('_', ' ') | capitalize }}</span>
+{% endmacro %}
 
 {% block content %}
-<div class="page-header">
-    <h1>Logged in as {{ current_user.display_name or current_user.username }}</h1>
-    <p>This is a placeholder. Replace it with your team's tool.</p>
-</div>
+<header class="fleet-header">
+    <div>
+        <h1>Fleet overview</h1>
+        <p>Satellites and ground stations</p>
+    </div>
+</header>
 
-<section class="panel">
-    <h2>Start here</h2>
-    <p>Read <code>docs/CHALLENGE.md</code> for the brief, and <code>docs/GETTING_STARTED.md</code> for how to add pages.</p>
-    <p style="margin-top: 12px;">To look at the data, run: <code>docker compose exec web python show_data.py</code></p>
-</section>
+<div class="fleet-layout">
+    <section id="satellites" aria-labelledby="satellites-heading">
+        <h2 id="satellites-heading">Satellites <span>{{ satellites | length }}</span></h2>
+        <div class="satellite-grid">
+            {% for satellite in satellites %}
+            <article class="fleet-card satellite-card">
+                <header>
+                    <h3>{{ satellite.name }}</h3>
+                    {{ status(satellite.status) }}
+                </header>
+                <dl>
+                    <dt>Orbit altitude</dt>
+                    <dd>{{ satellite.orbit_altitude_km ~ ' km' if satellite.orbit_altitude_km is not none else '—' }}</dd>
+                    <dt>Power mode</dt>
+                    <dd>{{ (satellite.power_mode or '—') | replace('_', ' ') | capitalize }}</dd>
+                    <dt>Coverage</dt>
+                    <dd>{{ satellite.coverage_region or '—' }}</dd>
+                </dl>
+                <button type="button" class="satellite-details" data-dialog="satellite-{{ satellite.id }}"
+                        aria-label="View details for {{ satellite.name }}" aria-haspopup="dialog">View details</button>
+            </article>
+            <dialog class="detail-dialog" id="satellite-{{ satellite.id }}" aria-labelledby="satellite-title-{{ satellite.id }}">
+                <h2 id="satellite-title-{{ satellite.id }}">{{ satellite.name }}</h2>
+                <dl class="detail-lines">
+                    <dt>Status</dt><dd>{{ status(satellite.status) }}</dd>
+                    <dt>Orbit altitude</dt><dd>{{ satellite.orbit_altitude_km ~ ' km' if satellite.orbit_altitude_km is not none else '—' }}</dd>
+                    <dt>Power mode</dt><dd>{{ (satellite.power_mode or '—') | replace('_', ' ') | capitalize }}</dd>
+                    <dt>Coverage</dt><dd>{{ satellite.coverage_region or '—' }}</dd>
+                    <dt>Fuel remaining</dt><dd>{{ satellite.fuel_remaining_pct ~ '%' if satellite.fuel_remaining_pct is not none else '—' }}</dd>
+                    <dt>Antenna bearing</dt><dd>{{ satellite.antenna_bearing_deg ~ '°' if satellite.antenna_bearing_deg is not none else '—' }}</dd>
+                    <dt>Firmware</dt><dd>{{ satellite.firmware_version or '—' }}</dd>
+                    <dt>Subscribers served</dt><dd>{{ satellite.subscribers_served if satellite.subscribers_served is not none else '—' }}</dd>
+                    <dt>Launch date</dt><dd>{{ satellite.launched_at.date() if satellite.launched_at else '—' }}</dd>
+                </dl>
+                {% if current_user.permissions in ('junior', 'midlevel', 'senior', 'admin') %}
+                <p class="ping-result" role="status" hidden></p>
+                {% endif %}
+                <div class="dialog-actions">
+                    {% if current_user.permissions in ('junior', 'midlevel', 'senior', 'admin') %}
+                    <form method="post" action="{{ url_for('commands.ping_command') }}" data-ping>
+                        <input type="hidden" name="csrf_token" value="{{ command_csrf_token() }}">
+                        <input type="hidden" name="satellite" value="{{ satellite.name }}">
+                        <button type="submit" class="btn btn-primary">Ping</button>
+                    </form>
+                    {% endif %}
+                    <form method="dialog"><button class="btn dialog-close" autofocus>Close</button></form>
+                </div>
+            </dialog>
+            {% else %}
+            <p class="text-muted">No satellites to display.</p>
+            {% endfor %}
+        </div>
+    </section>
+
+    <section aria-labelledby="stations-heading">
+        <h2 id="stations-heading">Ground stations <span>{{ stations | length }}</span></h2>
+        <div class="station-grid">
+            {% for station in stations %}
+            <article class="fleet-card station-card">
+                <header>
+                    <h3>{{ station.name }}</h3>
+                    {{ status(station.status) }}
+                </header>
+                <p>{{ station.location or 'Unknown location' }}</p>
+            </article>
+            {% else %}
+            <p class="text-muted">No ground stations to display.</p>
+            {% endfor %}
+        </div>
+    </section>
+</div>
 {% endblock %}

@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block title_extra %} — Logs{% endblock %}
+{% block page_styles %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/overview.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/operations.css') }}">
+{% endblock %}
+
+{% macro timestamp(value) -%}
+    {{ value.strftime('%Y-%m-%d %H:%M') if value else '—' }}
+{%- endmacro %}
+
+{% macro outcome(label) %}
+<span class="status-badge {{ 'status-executed' if label == 'Success' else 'status-failed' }}">{{ label }}</span>
+{% endmacro %}
+
+{% block content %}
+<div class="operations-page">
+    <header class="fleet-header">
+        <div>
+            <p class="operation-role">Administrator</p>
+            <h1>Logs</h1>
+            <p>Browse subscriber records, legacy sign-ins, and audit events.</p>
+        </div>
+    </header>
+
+    <div class="logs-layout">
+        <div class="log-categories" role="navigation" aria-label="Log categories">
+            {% for key, name in categories.items() %}
+            <a href="{{ url_for('auth.admin_logs', category=key) }}"
+               {% if category == key %}aria-current="page"{% endif %}>{{ name }}</a>
+            {% endfor %}
+        </div>
+
+        <section class="fleet-card log-panel" aria-labelledby="log-heading">
+            <h2 id="log-heading">{{ categories[category] }} <span>{{ records | length }}</span></h2>
+            {% if records %}
+            <div class="table-wrap log-table" tabindex="0" role="region" aria-labelledby="log-heading">
+                <table aria-labelledby="log-heading">
+                    <thead>
+                        <tr>
+                            {% set columns = {
+                                'subscribers': ['Name', 'Email', 'Phone', 'Address'],
+                                'legacy': ['Time (UTC)', 'Username', 'IP address', 'Outcome'],
+                                'audit': ['Time (UTC)', 'Event', 'Outcome', 'Reason']
+                            } %}
+                            {% for column in columns[category] %}<th scope="col">{{ column }}</th>{% endfor %}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in records %}
+                        <tr>
+                            {% if category == 'subscribers' %}
+                            <td>{{ item.full_name }}</td>
+                            <td>{{ item.email }}</td>
+                            <td>{{ item.phone or '—' }}</td>
+                            <td>{{ item.home_address or '—' }}</td>
+                            {% elif category == 'legacy' %}
+                            <td>{{ timestamp(item.timestamp) }}</td>
+                            <td>{{ item.username or '—' }}</td>
+                            <td>{{ item.ip_address or '—' }}</td>
+                            <td>{{ outcome('Success' if item.success else 'Failed') }}</td>
+                            {% else %}
+                            <td>{{ timestamp(item.timestamp) }}</td>
+                            <td>{{ item.event_type | replace('_', ' ') | capitalize }}</td>
+                            <td>{{ outcome(item.outcome | replace('_', ' ') | capitalize) }}</td>
+                            <td>{{ item.reason_code | replace('_', ' ') | capitalize if item.reason_code else '—' }}</td>
+                            {% endif %}
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <p>No records to display.</p>
+            {% endif %}
+        </section>
+    </div>
+</div>
+{% endblock %}

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title_extra %} — Command log{% endblock %}
+{% block title_extra %} — Command status{% endblock %}
 {% block page_styles %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/overview.css') }}">
 <script src="{{ url_for('static', filename='js/details.js') }}" defer></script>
@@ -58,7 +58,7 @@
 {% block content %}
 <header class="fleet-header">
     <div>
-        <h1>Command log</h1>
+        <h1>Command status</h1>
         <p>Review requests and track command activity.</p>
     </div>
 </header>

@@ -442,6 +442,8 @@ def add_user_command():
         db.session.add(user)
         db.session.commit()
 
+    if current_user.is_authenticated and current_user.permissions == "admin":
+        return redirect(url_for("auth.admin_users"))
     return getAuthorizedRoute()
 
 @commands_bp.route("/remove_user_command", methods=["GET", "POST"])
@@ -453,6 +455,8 @@ def remove_user_command():
         user.employment_status = "left"
         db.session.commit()
         
+    if current_user.is_authenticated and current_user.permissions == "admin":
+        return redirect(url_for("auth.admin_users"))
     return getAuthorizedRoute()
 
 @commands_bp.route("/assign_user_permissions_command", methods=["GET", "POST"])
@@ -465,5 +469,7 @@ def assign_user_permissions_command():
         user.permissions = permissions
         db.session.commit()
 
+    if current_user.is_authenticated and current_user.permissions == "admin":
+        return redirect(url_for("auth.admin_users"))
     return getAuthorizedRoute()
 

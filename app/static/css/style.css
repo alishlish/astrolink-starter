@@ -38,6 +38,13 @@ nav {
 }
 
 .logo {
+    display: inline-flex;
+    align-items: center;
+    min-height: 36px;
+    padding: 3px 9px;
+    border: 1px solid #293a50;
+    border-radius: 6px;
+    background: var(--bg-panel);
     font-weight: 700;
     font-size: 18px;
     color: var(--accent);
@@ -45,6 +52,9 @@ nav {
     letter-spacing: 1px;
     text-transform: uppercase;
 }
+
+.logo:hover { border-color: var(--accent); background: var(--bg-input); }
+.logo:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 
 .nav-left { display: flex; align-items: center; gap: 24px; }
 

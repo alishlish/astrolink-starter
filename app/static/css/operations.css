@@ -46,6 +46,8 @@
 }
 
 .operation-actions .btn { min-height: 40px; }
+.operation-mode-action { background: #25354a; color: #edf6ff; }
+.operation-mode-action:hover { background: #354a64; }
 .operation-actions .btn:disabled { opacity: .55; cursor: default; }
 .operations-page :focus-visible { outline: 2px solid var(--operation-accent); outline-offset: 3px; }
 
@@ -93,3 +95,34 @@
 .detail-dialog.operation-dialog form.dialog-actions { display: flex; }
 
 .operation-actions[hidden] { display: none; }
+
+.logs-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.log-categories {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    border-bottom: 1px solid #293a50;
+}
+.log-categories a {
+    padding: 10px 14px;
+    border-bottom: 2px solid transparent;
+    border-radius: 6px 6px 0 0;
+    color: #b3c5d9;
+    text-decoration: none;
+}
+.log-categories a:hover { background: #101a29; color: #edf6ff; }
+.log-categories a[aria-current="page"] {
+    background: #122b3a;
+    border-color: var(--operation-accent);
+    color: #edf6ff;
+}
+.log-panel { min-width: 0; }
+.log-panel h2 { font-size: 1.25rem; }
+.log-panel h2 span { margin-inline-start: 6px; color: #a0afc2; font-size: .875rem; font-weight: 500; }
+.log-table { border: 1px solid #293a50; border-radius: 8px; }
+.log-table table { min-width: 31rem; }
+.log-table :is(th, td) { padding: 10px 12px; border-color: #293a50; font-size: .875rem; }
+.log-table th { background: #182638; color: #b3c5d9; text-transform: none; }
+.log-table tbody tr:nth-child(even) { background: #131f30; }
+.log-table tbody tr:hover { background: #1a2a40; }
+.log-table td:first-child { font-weight: 600; white-space: nowrap; }

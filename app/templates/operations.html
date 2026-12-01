@@ -1,5 +1,7 @@
 {% extends "base.html" %}
-{% block title_extra %} — Operations{% endblock %}
+{% set section = section | default('operations') %}
+{% set section_titles = {'operations': 'Operations', 'users': 'User management'} %}
+{% block title_extra %} — {{ section_titles[section] }}{% endblock %}
 {% block page_styles %}
 <script src="{{ url_for('static', filename='js/details.js') }}" defer></script>
 <link rel="stylesheet" href="{{ url_for('static', filename='css/overview.css') }}">
@@ -26,20 +28,15 @@
 {% endif %}
 {% set records = [] %}
 {% set account_tools = [] %}
-{% if role == 'admin' %}
-    {% set records = [
-        ('subscribers', 'Subscribers', 'View subscriber records.', 'display_subscribers_command'),
-        ('users', 'Users', 'View current users.', 'display_users_command'),
-        ('legacy', 'Legacy access log', 'View legacy sign-ins.', 'display_LegacyAccessLog_command'),
-        ('audit', 'Audit events', 'View account and session events.', 'display_AuditEvents_command')
-    ] %}
+{% if section == 'users' %}
+    {% set records = [('users', 'Users', 'View current users.', 'display_users_command')] %}
     {% set account_tools = [
         ('add', 'Add user', 'Create a user account.', 'add_user_command'),
         ('remove', 'Remove user', 'Deactivate a user account.', 'remove_user_command'),
         ('assign', 'Assign permissions', 'Set a user’s role.', 'assign_user_permissions_command')
     ] %}
 {% endif %}
-{% set operations = (operations if satellites else []) + records + account_tools %}
+{% set operations = (operations if section == 'operations' and satellites else []) + records + account_tools %}
 {% set combine_modes = satellites and role in ('midlevel', 'senior') %}
 {% set menu = namespace(items=[]) %}
 {% for item in operations %}
@@ -55,15 +52,19 @@
     <header class="fleet-header">
         <div>
             <p class="operation-role">{{ role_names[role] }}</p>
-            <h1>{{ "Operations" if role == "admin" else "Satellite operations" }}</h1>
+            <h1>{{ section_titles[section] if role == "admin" else "Satellite operations" }}</h1>
+            {% if section == "users" %}
+            <p>View user accounts and manage their access.</p>
+            {% elif section == "operations" %}
             <p>Choose an operation to see its details.</p>
+            {% endif %}
         </div>
     </header>
 
     {% if operations %}
     <div class="operations-layout">
         <fieldset class="operation-options">
-            <legend>Available operations</legend>
+            <legend>{{ {'operations': 'Available operations', 'users': 'User tools'}[section] }}</legend>
             {% for key, title, description, endpoint in menu.items %}
             <label class="operation-option">
                 <input type="radio" name="operation" value="{{ key }}" data-action="{{ 'View records' if (key, title, description, endpoint) in records else 'Request change' if role == 'junior' or key == 'deorbit' or (role == 'midlevel' and key in ('orbit', 'firmware')) else 'Continue' }}" {% if loop.first %}checked{% endif %}>
@@ -78,8 +79,8 @@
                 <p>{{ description }}</p>
                 {% if key == 'mode' %}
                 <div class="operation-actions">
-                    <button type="button" class="btn dialog-close" data-dialog="operation-safe" aria-haspopup="dialog">Enter safe mode</button>
-                    <button type="button" class="btn btn-primary" data-dialog="operation-resume" aria-haspopup="dialog">Resume normal operation</button>
+                    <button type="button" class="btn operation-mode-action" data-dialog="operation-safe" aria-haspopup="dialog">Enter safe mode</button>
+                    <button type="button" class="btn operation-mode-action" data-dialog="operation-resume" aria-haspopup="dialog">Resume normal operation</button>
                 </div>
                 {% endif %}
                 {% if key == 'safe' %}<p>Safe mode takes customer connections offline.</p>{% endif %}

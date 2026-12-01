@@ -14,7 +14,7 @@ from time import time
 from flask import Blueprint, render_template, redirect, url_for, flash, request, session, abort
 from flask_login import login_user, logout_user, login_required, current_user
 from app.csrf import require_command_csrf
-from app.models import AuditEvent, User, db, Satellite, GroundStation
+from app.models import AuditEvent, User, db, Satellite, GroundStation, Subscriber, LegacyAccessLog
 
 
 auth_bp = Blueprint("auth", __name__)
@@ -115,6 +115,40 @@ def admin():
 
     satellites = Satellite.query.order_by(Satellite.name).all()
     return render_template("operations.html", role="admin", satellites=satellites)
+
+
+@auth_bp.route("/admin/users")
+@login_required
+def admin_users():
+    if current_user.permissions != "admin":
+        abort(403)
+    return render_template("operations.html", role="admin", section="users")
+
+
+@auth_bp.route("/admin/logs")
+@login_required
+def admin_logs():
+    if current_user.permissions != "admin":
+        abort(403)
+    categories = {
+        "subscribers": "Subscribers",
+        "legacy": "Legacy access log",
+        "audit": "Audit events",
+    }
+    category = request.args.get("category", "subscribers")
+    if category not in categories:
+        abort(404)
+
+    if category == "subscribers":
+        records = Subscriber.query.order_by(Subscriber.id).all()
+    elif category == "legacy":
+        records = LegacyAccessLog.query.order_by(
+            LegacyAccessLog.timestamp.desc(), LegacyAccessLog.id.desc()
+        ).limit(40).all()
+    else:
+        records = AuditEvent.query.order_by(AuditEvent.timestamp.desc(), AuditEvent.id.desc()).all()
+
+    return render_template("admin_logs.html", categories=categories, category=category, records=records)
 
 
 # commands

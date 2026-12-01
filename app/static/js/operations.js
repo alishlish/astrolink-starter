@@ -1,12 +1,15 @@
 const continueButton = document.getElementById('review-operation');
 
 if (continueButton) {
+    const primaryAction = document.getElementById('operation-primary-action');
     const operations = document.querySelector('.operation-options');
     const selectedOperation = () => operations.querySelector('input:checked');
 
     const updateContinueButton = () => {
         const selected = selectedOperation();
-        continueButton.disabled = !selected;
+        primaryAction.hidden = selected?.value === 'mode';
+        continueButton.disabled = !selected || primaryAction.hidden;
+        continueButton.textContent = selected?.dataset.action ?? 'Continue';
         for (const preview of document.querySelectorAll('[data-preview]')) {
             preview.hidden = preview.dataset.preview !== selected?.value;
         }
@@ -18,11 +21,13 @@ if (continueButton) {
     continueButton.addEventListener('click', () => {
         const dialog = document.getElementById('operation-' + selectedOperation().value);
         dialog.showModal();
+        const records = dialog.querySelector('.operation-records');
+        if (records) loadRecords(records);
     });
 }
 
-for (const dialog of document.querySelectorAll('.operation-dialog')) {
-    const form = dialog.querySelector('form');
+for (const form of document.querySelectorAll('.operation-dialog form[method="post"]')) {
+    const dialog = form.closest('dialog');
     const satellite = dialog.querySelector('select[name="satellite"]');
     const currentState = dialog.querySelector('.operation-state');
     const requestedFields = form.querySelectorAll('input[required], select[required]:not([name="satellite"])');
@@ -66,10 +71,37 @@ for (const dialog of document.querySelectorAll('.operation-dialog')) {
         updateSubmitButton();
     };
 
-    satellite.addEventListener('change', updateState);
+    satellite?.addEventListener('change', updateState);
     form.addEventListener('input', updateSubmitButton);
     form.addEventListener('change', updateSubmitButton);
-    window.addEventListener('pageshow', updateState);
+    const refresh = satellite ? updateState : updateSubmitButton;
+    window.addEventListener('pageshow', refresh);
     dialog.querySelector('.operation-cancel').addEventListener('click', () => dialog.close());
-    updateState();
+    refresh();
+}
+
+async function loadRecords(records) {
+    if (records.getAttribute('aria-busy') === 'true') return;
+
+    const status = records.querySelector('[role="status"]');
+    const list = records.querySelector('ul');
+    records.setAttribute('aria-busy', 'true');
+    list.replaceChildren();
+    status.textContent = 'Loading records…';
+
+    try {
+        const response = await fetch(records.dataset.source);
+        if (!response.ok) throw new Error('Request failed');
+        const entries = await response.json();
+        for (const entry of entries) {
+            const row = document.createElement('li');
+            row.textContent = entry;
+            list.append(row);
+        }
+        status.textContent = entries.length ? '' : 'No records to display.';
+    } catch {
+        status.textContent = 'Could not load records. Reopen this window to try again.';
+    } finally {
+        records.removeAttribute('aria-busy');
+    }
 }

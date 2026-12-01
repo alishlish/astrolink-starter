@@ -88,20 +88,23 @@ def visitor():
 @auth_bp.route("/junior")
 @login_required
 def junior():
-    """Junior Home"""
-    return render_template("junior.html", satellites=Satellite.query.order_by(Satellite.name).all())
+    if current_user.permissions != "junior":
+        abort(403)
+    return render_template("operations.html", role="junior", satellites=Satellite.query.order_by(Satellite.name).all())
 
 @auth_bp.route("/midlevel")
 @login_required
 def midlevel():
-    """Mid Home"""
-    return render_template("midlevel.html", satellites=Satellite.query.order_by(Satellite.name).all())
+    if current_user.permissions != "midlevel":
+        abort(403)
+    return render_template("operations.html", role="midlevel", satellites=Satellite.query.order_by(Satellite.name).all())
 
 @auth_bp.route("/senior")
 @login_required
 def senior():
-    """Senior Home"""
-    return render_template("senior.html", satellites=Satellite.query.order_by(Satellite.name).all())
+    if current_user.permissions != "senior":
+        abort(403)
+    return render_template("operations.html", role="senior", satellites=Satellite.query.order_by(Satellite.name).all())
 
 
 @auth_bp.route("/admin")
@@ -111,7 +114,7 @@ def admin():
         abort(403)
 
     satellites = Satellite.query.order_by(Satellite.name).all()
-    return render_template("admin.html", satellites=satellites)
+    return render_template("operations.html", role="admin", satellites=satellites)
 
 
 # commands

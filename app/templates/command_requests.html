@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title_extra %} — Command requests{% endblock %}
+{% block title_extra %} — Command log{% endblock %}
 {% block page_styles %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/overview.css') }}">
 <script src="{{ url_for('static', filename='js/details.js') }}" defer></script>
@@ -9,7 +9,7 @@
     {{ value.strftime('%Y-%m-%d %H:%M UTC') if value else 'Unknown time' }}
 {%- endmacro %}
 
-{% macro command_row(item, kind) %}
+{% macro command_row(item, kind, date) %}
 {% set command = commands.get(item.command_type, {}) %}
 {% set dialog_id = 'command-' ~ kind ~ '-' ~ item.id %}
 {% set satellite = item.satellite.name if item.satellite else 'Unknown satellite' %}
@@ -18,7 +18,8 @@
 <button class="request-row" type="button" aria-haspopup="dialog" data-dialog="{{ dialog_id }}">
     <strong>{{ satellite }}</strong>
     <span>{{ label }}</span>
-    <span class="status-badge status-{{ item.status }}">{{ status }}</span>
+    <span class="request-status"><span class="status-badge status-{{ item.status }}">{{ status }}</span></span>
+    <span class="request-date">{{ timestamp(date) }}</span>
 </button>
 <dialog class="detail-dialog" id="{{ dialog_id }}" aria-labelledby="{{ dialog_id }}-title">
     <h2 id="{{ dialog_id }}-title">{{ label }}</h2>
@@ -36,14 +37,15 @@
         {% if item.review_reason %}<dt>Review reason</dt><dd>{{ item.review_reason }}</dd>{% endif %}
         {% if item.execution_error %}<dt>Execution error</dt><dd>{{ item.execution_error }}</dd>{% endif %}
         {% endif %}
-        {% if kind == 'review' %}<dt>Requested by</dt><dd>{{ item.requester.username }}</dd>{% endif %}
+        {% if kind in ('review', 'approved') %}<dt>Requested by</dt><dd>{{ item.requester.username }}</dd>{% endif %}
     </dl>
         {% if kind == 'review' %}
-        <form method="post" action="{{ url_for('commands.review_command_request', request_id=item.id) }}">
+        <form method="post" data-review-form action="{{ url_for('commands.review_command_request', request_id=item.id, review_page=pages.review_page) }}">
             <input type="hidden" name="csrf_token" value="{{ command_csrf_token() }}">
             <div class="form-group">
                 <label for="reason-{{ item.id }}">Reason (required when rejecting)</label>
-                <input id="reason-{{ item.id }}" type="text" name="reason" maxlength="500">
+                <input id="reason-{{ item.id }}" type="text" name="reason" maxlength="500" aria-describedby="reason-error-{{ item.id }}">
+                <p class="review-error" id="reason-error-{{ item.id }}" role="alert" hidden></p>
             </div>
             <button class="btn btn-success btn-small" type="submit" name="decision" value="approve">Approve</button>
             <button class="btn btn-danger btn-small" type="submit" name="decision" value="reject">Reject</button>
@@ -56,24 +58,50 @@
 {% block content %}
 <header class="fleet-header">
     <div>
-        <h1>Command requests</h1>
-        <p>Open a row to see what the command does and view its details.</p>
+        <h1>Command log</h1>
+        <p>Review requests and track command activity.</p>
     </div>
 </header>
 
-<div class="request-grid">
-    {% for title, items, kind, empty in [
-        ('My requests', mine, 'request', 'No requests yet.'),
-        ('My executed commands', executed, 'executed', 'No executed commands yet.'),
-        ('Awaiting review', inbox, 'review', 'No requests awaiting your review.')
+<div class="request-stack">
+    {% for kind, title, empty in [
+        ('history', 'Command history', 'No approved or executed commands yet.'),
+        ('review', 'Awaiting review', 'No requests awaiting your review.'),
+        ('request', 'My requests', 'No requests yet.')
     ] %}
-    <section class="fleet-card request-column">
-        <h2>{{ title }} <span>{{ items | length }}</span></h2>
-        {% for item in items %}
-            {{ command_row(item, kind) }}
-        {% else %}
-            <p>{{ empty }}</p>
+    {% set section = sections[kind] %}
+    {% set page_param = kind ~ '_page' %}
+    <section class="fleet-card request-column" id="log-{{ kind }}">
+        <h2>{{ title }} <span>{{ section.total }}</span></h2>
+        {% if section.rows %}
+        <div class="request-head" aria-hidden="true">
+            <span>Satellite</span><span>Command</span><span>Status</span><span>Time (UTC)</span>
+        </div>
+        {% for row in section.rows %}
+            {% if kind == 'history' %}
+                {{ command_row(row[0], row[1], row[2]) }}
+            {% else %}
+                {{ command_row(row, kind, row.created_at) }}
+            {% endif %}
         {% endfor %}
+        {% else %}
+        <p>{{ empty }}</p>
+        {% endif %}
+        {% if section.page_count > 1 %}
+        <div class="request-pagination" role="group" aria-label="{{ title }} pagination">
+            {% if section.page > 1 %}
+            <a href="{{ url_for('commands.command_requests', _anchor='log-' ~ kind, **dict(pages, **{page_param: section.page - 1})) }}">Previous</a>
+            {% else %}
+            <span aria-disabled="true">Previous</span>
+            {% endif %}
+            <span>Page {{ section.page }} of {{ section.page_count }}</span>
+            {% if section.page < section.page_count %}
+            <a href="{{ url_for('commands.command_requests', _anchor='log-' ~ kind, **dict(pages, **{page_param: section.page + 1})) }}">Next</a>
+            {% else %}
+            <span aria-disabled="true">Next</span>
+            {% endif %}
+        </div>
+        {% endif %}
     </section>
     {% endfor %}
 </div>

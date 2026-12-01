@@ -51,11 +51,11 @@
                     <dt>Subscribers served</dt><dd>{{ satellite.subscribers_served if satellite.subscribers_served is not none else '—' }}</dd>
                     <dt>Launch date</dt><dd>{{ satellite.launched_at.date() if satellite.launched_at else '—' }}</dd>
                 </dl>
-                {% if current_user.permissions == 'junior' %}
+                {% if current_user.permissions in ('junior', 'midlevel', 'senior', 'admin') %}
                 <p class="ping-result" role="status" hidden></p>
                 {% endif %}
                 <div class="dialog-actions">
-                    {% if current_user.permissions == 'junior' %}
+                    {% if current_user.permissions in ('junior', 'midlevel', 'senior', 'admin') %}
                     <form method="post" action="{{ url_for('commands.ping_command') }}" data-ping>
                         <input type="hidden" name="csrf_token" value="{{ command_csrf_token() }}">
                         <input type="hidden" name="satellite" value="{{ satellite.name }}">

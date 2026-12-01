@@ -19,7 +19,7 @@
                 {% set operations_page = 'auth.' ~ current_user.permissions %}
                 <a href="{{ url_for(operations_page) }}"{% if request.endpoint == operations_page %} class="active" aria-current="page"{% endif %}>Operations</a>
                 {% endif %}
-                <a href="{{ url_for('commands.command_requests') }}"{% if request.endpoint == 'commands.command_requests' %} class="active" aria-current="page"{% endif %}>Command requests</a>
+                <a href="{{ url_for('commands.command_requests') }}"{% if request.endpoint == 'commands.command_requests' %} class="active" aria-current="page"{% endif %}>Command log</a>
             </div>
         </div>
         <div class="nav-right">

@@ -39,7 +39,8 @@
 .fleet-card form { margin-top: auto; }
 .fleet-card .btn { min-height: 36px; }
 .fleet-card .status-badge { background: #263249; color: #e0eaf7; }
-.fleet-card :is(.status-active, .status-online, .status-approved, .status-executed) { background: #16392e; color: #a5f1c0; }
+.fleet-card :is(.status-active, .status-online, .status-executed) { background: #16392e; color: #a5f1c0; }
+.fleet-card .status-approved { background: #34264f; color: #e1ceff; }
 .fleet-card :is(.status-pending, .status-degraded, .status-maintenance) { background: #443719; color: #ffdb8e; }
 .fleet-card :is(.status-offline, .status-rejected, .status-failed, .status-deorbiting, .status-safe_mode) { background: #45272d; color: #ffb9bc; }
 
